@@ -19,9 +19,9 @@ const CSS = `
 html,body{margin:0}
 body{
   min-height:100vh;
-  background:radial-gradient(80% 42% at 18% 0%,rgba(130,88,255,.2),transparent 68%),radial-gradient(60% 36% at 100% 100%,rgba(61,125,255,.14),transparent 70%),#0b0810;
-  color:#f7f5fb;
-  font-family:Inter,-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif;
+  background:#000;
+  color:#f5f5f7;
+  font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,"Segoe UI",Roboto,sans-serif;
   line-height:1.6;
   -webkit-font-smoothing:antialiased;
 }
@@ -35,10 +35,10 @@ h1{font-size:clamp(32px,6vw,44px);line-height:1.02;letter-spacing:-.04em;font-we
 .updated{color:#a1a1aa;font-size:13.5px;margin:10px 0 0}
 main{margin-top:30px;display:flex;flex-direction:column;gap:22px}
 section h2{font-size:17px;letter-spacing:-.02em;margin:0;font-weight:700}
-section p{margin:8px 0 0;font-size:15px;color:#bdb7c9}
-.mail{color:#9db8ff;font-weight:600;text-decoration:underline;text-underline-offset:2px;word-break:break-word}
+section p{margin:8px 0 0;font-size:15px;color:#b8b8c0}
+.mail{color:#6cb2ff;font-weight:600;text-decoration:underline;text-underline-offset:2px;word-break:break-word}
 .cta-row{display:flex;justify-content:center;margin-top:36px}
-.cta{display:inline-flex;align-items:center;justify-content:center;width:100%;max-width:320px;height:52px;border-radius:999px;background:linear-gradient(180deg,rgba(255,255,255,.22),rgba(255,255,255,0) 52%),#3d7dff;color:#fff;font-weight:700;font-size:15px;text-decoration:none;box-shadow:0 14px 34px -10px rgba(61,125,255,.7),inset 0 1px 0 rgba(255,255,255,.5)}
+.cta{display:inline-flex;align-items:center;justify-content:center;width:100%;max-width:320px;height:52px;border-radius:999px;background:linear-gradient(180deg,rgba(255,255,255,.22),rgba(255,255,255,0) 52%),#0a84ff;color:#fff;font-weight:700;font-size:15px;text-decoration:none;box-shadow:0 14px 34px -10px rgba(10,132,255,.55),inset 0 1px 0 rgba(255,255,255,.4)}
 footer{margin-top:40px;padding-top:20px;border-top:1px solid rgba(255,255,255,.08);display:flex;flex-wrap:wrap;gap:8px 20px;font-size:13px;color:#8b8b93}
 footer a{color:#b4b4bd;text-decoration:none}
 footer a:hover,.back:hover{color:#fff}
@@ -62,7 +62,7 @@ function renderPage(kind) {
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#0B0810" />
+    <meta name="theme-color" content="#000000" />
     <meta name="color-scheme" content="dark" />
     <meta name="description" content="${esc(meta.description)}" />
     <meta property="og:title" content="${esc(meta.title)}" />

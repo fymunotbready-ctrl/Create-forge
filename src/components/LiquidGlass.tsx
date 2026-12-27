@@ -50,16 +50,30 @@ function getHost(): SVGSVGElement {
 
 let lensSupport: boolean | null = null;
 
-/** True when the browser can run an SVG filter inside backdrop-filter (live refraction). */
+/**
+ * True only on Chromium, where an SVG filter inside backdrop-filter bends the backdrop.
+ * Safari and Firefox answer yes to CSS.supports('backdrop-filter', 'url(#a)') and then
+ * drop the whole declaration, blur included (WebKit bug 245510). Every browser on iPhone
+ * and iPad is WebKit, so it must never get the lens value. Those engines get a clean
+ * plain-blur glass, and the lens stays an enhancement on top.
+ */
 export function supportsLens(): boolean {
   if (lensSupport !== null) return lensSupport;
+  lensSupport = false;
   if (typeof window === 'undefined' || typeof CSS === 'undefined' || !CSS.supports) {
-    lensSupport = false;
     return lensSupport;
   }
+  const ua = typeof navigator === 'undefined' ? '' : navigator.userAgent;
+  const ios =
+    /iPad|iPhone|iPod/.test(ua) ||
+    /CriOS|FxiOS|EdgiOS|OPiOS/.test(ua) ||
+    (/Macintosh/.test(ua) && 'ontouchend' in document);
+  const firefox = /Firefox\//.test(ua);
+  const chromium = /Chrome\/|Chromium\/|HeadlessChrome\/|Edg\/|OPR\//.test(ua);
+  if (ios || firefox || !chromium) return lensSupport;
   try {
     lensSupport =
-      CSS.supports('backdrop-filter', 'url(#a)') || CSS.supports('-webkit-backdrop-filter', 'url(#a)');
+      CSS.supports('backdrop-filter', 'url("#a")') || CSS.supports('-webkit-backdrop-filter', 'url("#a")');
   } catch {
     lensSupport = false;
   }
@@ -311,10 +325,15 @@ export function LiquidGlass({
 
   const lensReady = lensOn && !!size;
   const baseBlur = effect === 'regular' ? 9 : 2.5;
-  const fallbackBlur = effect === 'regular' ? 16 : 3;
+  // Clean frosted material for engines without the lens (iPhone Safari, Firefox).
+  // No url() here: Safari drops the whole value when it sees one.
+  const fallbackBackdrop =
+    effect === 'regular'
+      ? 'blur(26px) saturate(170%) brightness(1.02)'
+      : 'blur(22px) saturate(180%) brightness(1.02)';
   const backdrop = lensReady
     ? `url(#${filterId}) blur(${baseBlur}px) saturate(1.35)`
-    : `blur(${fallbackBlur}px) saturate(1.35)`;
+    : fallbackBackdrop;
 
   const rootStyle = {
     borderRadius: radius,
@@ -344,7 +363,7 @@ export function LiquidGlass({
   return (
     <Comp
       ref={ref as never}
-      className={`lg lg-${effect} lg-${colorScheme}${interactive ? ' lg-interactive' : ''}${lensReady ? ' lg-has-lens' : ''} ${className}`.trim()}
+      className={`lg lg-${effect} lg-${colorScheme}${interactive ? ' lg-interactive' : ''}${lensReady ? ' lg-has-lens' : ' lg-fallback'} ${className}`.trim()}
       style={rootStyle}
       data-pressed={pressed ? '' : undefined}
       onPointerDown={handleDown}

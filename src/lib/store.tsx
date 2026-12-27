@@ -68,7 +68,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     document.documentElement.dataset.theme = state.theme;
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', state.theme === 'dark' ? '#0B0810' : '#F5F5F8');
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', state.theme === 'dark' ? '#000000' : '#F5F5F7');
   }, [state.theme]);
 
   useEffect(() => {

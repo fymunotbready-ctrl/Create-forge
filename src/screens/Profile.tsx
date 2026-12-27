@@ -230,7 +230,7 @@ export function Profile({ onPlay, onEdit }: Props) {
           <div className="list" style={{ marginBottom: 14 }}>
             <div className="list-row">
               <span className="ico"><Icon name={store.theme === 'dark' ? 'moon' : 'sun'} size={18} /></span>
-              <span className="grow">Dark mode<small>{store.theme === 'dark' ? 'On — plum night' : 'Off — white glass'}</small></span>
+              <span className="grow">Dark mode<small>{store.theme === 'dark' ? 'On — true black' : 'Off — soft white'}</small></span>
               <Toggle on={store.theme === 'dark'} onChange={store.toggleTheme} label="Dark mode" />
             </div>
             <div className="list-row">
