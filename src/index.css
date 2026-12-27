@@ -30,17 +30,31 @@
   --shadow: 0 24px 60px -22px rgba(0, 0, 0, 0.7);
   --shadow-sm: 0 10px 26px -12px rgba(0, 0, 0, 0.5);
   --page: #d9d9de;
-  --liquid-bg: transparent;
-  --liquid-border: rgba(255, 255, 255, 0.14);
-  --liquid-sheen: none;
-  --liquid-shadow: 0 14px 34px -18px rgba(0, 0, 0, 0.4);
-  --liquid-blur: blur(1.5px);
-  --photo-blur: blur(2px);
-  --sheet-bg: rgba(10, 10, 12, 0.34);
-  --sheet-blur: blur(5px);
-  --glass-fallback: rgba(18, 18, 20, 0.9);
-  --photo-fallback: rgba(14, 14, 16, 0.72);
-  --sheet-fallback: #121214;
+  --liquid-bg:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.3) 0%, rgba(255, 255, 255, 0.1) 12%, rgba(255, 255, 255, 0.03) 44%, rgba(255, 255, 255, 0.04) 72%, rgba(255, 255, 255, 0.14) 90%, rgba(255, 255, 255, 0.3) 100%) padding-box,
+    linear-gradient(180deg, rgba(255, 255, 255, 0.95) 0%, rgba(255, 255, 255, 0.45) 16%, rgba(255, 255, 255, 0.2) 50%, rgba(255, 255, 255, 0.55) 82%, rgba(255, 255, 255, 0.95) 100%) border-box;
+  --liquid-border: 1.5px solid transparent;
+  --liquid-sheen:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.6) 0%, rgba(255, 255, 255, 0.16) 7%, rgba(255, 255, 255, 0) 24%) 6% 0 / 58% 100% no-repeat,
+    linear-gradient(180deg, rgba(255, 255, 255, 0.42) 0%, rgba(255, 255, 255, 0.1) 7%, rgba(255, 255, 255, 0) 22%) 94% 0 / 52% 100% no-repeat,
+    linear-gradient(0deg, rgba(255, 255, 255, 0.3) 0%, rgba(255, 255, 255, 0) 10%) 50% 100% / 100% 100% no-repeat;
+  --liquid-shadow:
+    0 22px 44px -14px rgba(0, 0, 0, 0.45),
+    0 6px 14px -6px rgba(0, 0, 0, 0.28),
+    inset 0 2px 2px -1px rgba(255, 255, 255, 0.85),
+    inset 0 -2px 3px -1px rgba(255, 255, 255, 0.55),
+    inset 2px 0 2px -2px rgba(255, 255, 255, 0.7),
+    inset -2px 0 2px -2px rgba(255, 255, 255, 0.7),
+    inset 0 -10px 16px -14px rgba(0, 0, 0, 0.4);
+  --liquid-blur: blur(3px) saturate(180%) brightness(1.06);
+  --photo-blur: blur(4px) saturate(180%) brightness(1.06);
+  --sheet-bg:
+    linear-gradient(180deg, rgba(30, 26, 40, 0.66) 0%, rgba(20, 16, 30, 0.56) 45%, rgba(20, 16, 30, 0.68) 100%) padding-box,
+    linear-gradient(180deg, rgba(255, 255, 255, 0.9) 0%, rgba(255, 255, 255, 0.4) 14%, rgba(255, 255, 255, 0.18) 50%, rgba(255, 255, 255, 0.3) 100%) border-box;
+  --sheet-blur: blur(20px) saturate(160%) brightness(1.05);
+  --glass-fallback: rgba(24, 22, 30, 0.92);
+  --photo-fallback: rgba(20, 18, 26, 0.78);
+  --sheet-fallback: #16141c;
   color-scheme: dark;
 }
 
@@ -69,17 +83,31 @@
   --shadow: 0 24px 60px -24px rgba(40, 40, 90, 0.3);
   --shadow-sm: 0 10px 26px -14px rgba(40, 40, 90, 0.22);
   --page: #e4e4ea;
-  --liquid-bg: transparent;
-  --liquid-border: rgba(20, 20, 24, 0.08);
-  --liquid-sheen: none;
-  --liquid-shadow: 0 14px 34px -18px rgba(20, 20, 40, 0.18);
-  --liquid-blur: blur(1.5px);
-  --photo-blur: blur(2px);
-  --sheet-bg: rgba(255, 255, 255, 0.4);
-  --sheet-blur: blur(5px);
-  --glass-fallback: rgba(250, 250, 252, 0.94);
-  --photo-fallback: rgba(14, 14, 16, 0.72);
-  --sheet-fallback: #fafafc;
+  --liquid-bg:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.4) 0%, rgba(255, 255, 255, 0.18) 12%, rgba(255, 255, 255, 0.06) 44%, rgba(255, 255, 255, 0.1) 72%, rgba(255, 255, 255, 0.24) 90%, rgba(255, 255, 255, 0.42) 100%) padding-box,
+    linear-gradient(180deg, rgba(255, 255, 255, 1) 0%, rgba(255, 255, 255, 0.72) 16%, rgba(255, 255, 255, 0.45) 50%, rgba(255, 255, 255, 0.75) 82%, rgba(255, 255, 255, 1) 100%) border-box;
+  --liquid-border: 1.5px solid transparent;
+  --liquid-sheen:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.85) 0%, rgba(255, 255, 255, 0.3) 7%, rgba(255, 255, 255, 0) 24%) 6% 0 / 58% 100% no-repeat,
+    linear-gradient(180deg, rgba(255, 255, 255, 0.6) 0%, rgba(255, 255, 255, 0.2) 7%, rgba(255, 255, 255, 0) 22%) 94% 0 / 52% 100% no-repeat,
+    linear-gradient(0deg, rgba(255, 255, 255, 0.45) 0%, rgba(255, 255, 255, 0) 10%) 50% 100% / 100% 100% no-repeat;
+  --liquid-shadow:
+    0 22px 44px -16px rgba(30, 30, 70, 0.28),
+    0 6px 14px -8px rgba(30, 30, 70, 0.16),
+    inset 0 2px 2px -1px rgba(255, 255, 255, 1),
+    inset 0 -2px 3px -1px rgba(255, 255, 255, 0.8),
+    inset 2px 0 2px -2px rgba(255, 255, 255, 0.95),
+    inset -2px 0 2px -2px rgba(255, 255, 255, 0.95),
+    inset 0 -10px 16px -14px rgba(40, 40, 80, 0.18);
+  --liquid-blur: blur(3px) saturate(180%) brightness(1.03);
+  --photo-blur: blur(4px) saturate(180%) brightness(1.05);
+  --sheet-bg:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.78) 0%, rgba(252, 252, 255, 0.66) 45%, rgba(252, 252, 255, 0.78) 100%) padding-box,
+    linear-gradient(180deg, rgba(255, 255, 255, 1) 0%, rgba(255, 255, 255, 0.7) 14%, rgba(255, 255, 255, 0.45) 50%, rgba(255, 255, 255, 0.8) 100%) border-box;
+  --sheet-blur: blur(20px) saturate(160%) brightness(1.03);
+  --glass-fallback: rgba(252, 252, 255, 0.95);
+  --photo-fallback: rgba(20, 18, 26, 0.78);
+  --sheet-fallback: #fbfbff;
   color-scheme: light;
 }
 
@@ -531,7 +559,7 @@ a {
 .btn.soft {
   background: var(--liquid-bg);
   color: var(--text);
-  border: 1px solid var(--liquid-border);
+  border: var(--liquid-border);
   box-shadow: var(--liquid-shadow);
   backdrop-filter: var(--liquid-blur);
   -webkit-backdrop-filter: var(--liquid-blur);
@@ -585,7 +613,7 @@ a {
   place-items: center;
   color: var(--text);
   background: var(--liquid-bg);
-  border: 1px solid var(--liquid-border);
+  border: var(--liquid-border);
   box-shadow: var(--liquid-shadow);
   backdrop-filter: var(--liquid-blur);
   -webkit-backdrop-filter: var(--liquid-blur);
@@ -600,7 +628,7 @@ a {
   inset: 0;
   border-radius: inherit;
   background: var(--liquid-sheen);
-  opacity: 0.75;
+  opacity: 1;
   pointer-events: none;
 }
 
@@ -637,12 +665,12 @@ a {
 }
 
 .icon-btn.dark {
-  background: transparent;
+  background: var(--liquid-bg);
   color: #fff;
-  border-color: rgba(255, 255, 255, 0.28);
+  border: var(--liquid-border);
   backdrop-filter: var(--photo-blur);
   -webkit-backdrop-filter: var(--photo-blur);
-  box-shadow: 0 12px 30px -12px rgba(0, 0, 0, 0.45);
+  box-shadow: var(--liquid-shadow);
 }
 
 .glass-icon {
@@ -712,12 +740,12 @@ a {
 }
 
 .pill.glass {
-  background: transparent;
+  background: var(--liquid-bg);
   color: #fff;
-  border-color: rgba(255, 255, 255, 0.28);
+  border: var(--liquid-border);
   backdrop-filter: var(--photo-blur);
   -webkit-backdrop-filter: var(--photo-blur);
-  box-shadow: 0 12px 30px -12px rgba(0, 0, 0, 0.45);
+  box-shadow: var(--liquid-shadow);
 }
 
 .chips {
@@ -751,7 +779,7 @@ a {
   letter-spacing: -0.01em;
   color: var(--text);
   background: var(--liquid-bg);
-  border: 1px solid var(--liquid-border);
+  border: var(--liquid-border);
   box-shadow: var(--liquid-shadow);
   backdrop-filter: var(--liquid-blur);
   -webkit-backdrop-filter: var(--liquid-blur);
@@ -1292,7 +1320,7 @@ a {
   justify-content: space-between;
   border-radius: 34px;
   background: var(--liquid-bg);
-  border: 1px solid var(--liquid-border);
+  border: var(--liquid-border);
   backdrop-filter: var(--liquid-blur);
   -webkit-backdrop-filter: var(--liquid-blur);
   box-shadow: var(--liquid-shadow);
@@ -1311,7 +1339,7 @@ a {
 
 .nav::before {
   background: var(--liquid-sheen);
-  opacity: 0.9;
+  opacity: 1;
 }
 
 .nav::after {
@@ -1383,7 +1411,7 @@ a {
   padding: 0 16px;
   border-radius: 999px;
   background: var(--liquid-bg);
-  border: 1px solid var(--liquid-border);
+  border: var(--liquid-border);
   color: var(--muted);
   box-shadow: var(--liquid-shadow);
   backdrop-filter: var(--liquid-blur);
@@ -1661,9 +1689,9 @@ a {
   z-index: 70;
   display: flex;
   align-items: flex-end;
-  background: rgba(10, 10, 12, 0.18);
-  backdrop-filter: blur(1px);
-  -webkit-backdrop-filter: blur(1px);
+  background: rgba(10, 8, 14, 0.3);
+  backdrop-filter: blur(8px) saturate(140%);
+  -webkit-backdrop-filter: blur(8px) saturate(140%);
   animation: fadeIn 0.22s ease;
 }
 
@@ -1674,10 +1702,15 @@ a {
   padding: 10px 20px calc(26px + env(safe-area-inset-bottom));
   border-radius: 34px 34px 0 0;
   background: var(--sheet-bg);
-  border-top: 1px solid var(--liquid-border);
+  border: var(--liquid-border);
+  border-bottom: 0;
   backdrop-filter: var(--sheet-blur);
   -webkit-backdrop-filter: var(--sheet-blur);
-  box-shadow: 0 -24px 70px rgba(0, 0, 0, 0.35);
+  box-shadow:
+    0 -24px 70px rgba(0, 0, 0, 0.35),
+    inset 0 2px 2px -1px rgba(255, 255, 255, 0.7),
+    inset 2px 0 2px -2px rgba(255, 255, 255, 0.55),
+    inset -2px 0 2px -2px rgba(255, 255, 255, 0.55);
   animation: slideUp 0.36s cubic-bezier(0.2, 0.9, 0.25, 1);
   scrollbar-width: none;
 }
@@ -2597,18 +2630,18 @@ textarea.input {
   padding: 9px 12px 9px 9px;
   border-radius: 999px;
   color: #fff;
-  background: rgba(10, 10, 12, 0.34);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  backdrop-filter: blur(2px);
-  -webkit-backdrop-filter: blur(2px);
-  box-shadow: 0 16px 36px -14px rgba(0, 0, 0, 0.55);
+  background: var(--liquid-bg);
+  border: var(--liquid-border);
+  backdrop-filter: var(--photo-blur);
+  -webkit-backdrop-filter: var(--photo-blur);
+  box-shadow: var(--liquid-shadow);
 }
 
 .player-top .icon-btn.dark {
   width: 36px;
   height: 36px;
-  background: transparent;
-  border-color: rgba(255, 255, 255, 0.28);
+  background: rgba(255, 255, 255, 0.16);
+  border: 1px solid rgba(255, 255, 255, 0.3);
   box-shadow: none;
   backdrop-filter: var(--photo-blur);
   -webkit-backdrop-filter: var(--photo-blur);
@@ -2658,11 +2691,11 @@ textarea.input {
   font-weight: 600;
   white-space: nowrap;
   color: #fff;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.2) 0%, rgba(255, 255, 255, 0.04) 46%, rgba(255, 255, 255, 0.1) 100%);
-  border: 1px solid rgba(255, 255, 255, 0.32);
+  background: var(--liquid-bg);
+  border: var(--liquid-border);
   backdrop-filter: var(--photo-blur);
   -webkit-backdrop-filter: var(--photo-blur);
-  box-shadow: 0 12px 30px -12px rgba(0, 0, 0, 0.45);
+  box-shadow: var(--liquid-shadow);
 }
 
 .player-bottom {
@@ -2680,11 +2713,11 @@ textarea.input {
   padding: 14px 16px;
   border-radius: 26px;
   color: #fff;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.2) 0%, rgba(255, 255, 255, 0.04) 46%, rgba(255, 255, 255, 0.1) 100%);
-  border: 1px solid rgba(255, 255, 255, 0.32);
+  background: var(--liquid-bg);
+  border: var(--liquid-border);
   backdrop-filter: var(--photo-blur);
   -webkit-backdrop-filter: var(--photo-blur);
-  box-shadow: 0 12px 30px -12px rgba(0, 0, 0, 0.45);
+  box-shadow: var(--liquid-shadow);
 }
 
 .player-card strong {
@@ -2708,11 +2741,13 @@ textarea.input {
   .btn.soft,
   .search {
     background: var(--glass-fallback);
+    border-color: rgba(255, 255, 255, 0.35);
   }
 
   .chip.active,
   .btn.soft.active {
     background: var(--text);
+    border-color: transparent;
   }
 
   .icon-btn.dark,
