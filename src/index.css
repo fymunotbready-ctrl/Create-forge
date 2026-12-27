@@ -1,7 +1,7 @@
 /* ==========================================================================
    CreateForge — iOS-style design system
    Light: white canvas + violet accent (Velora). Dark: plum-black + blue accent.
-   Surfaces: clear liquid glass (water-like, low blur, bright rims). Radii: 26–34px.
+   Surfaces: flat cards and chips. One Liquid Glass dock at the bottom. Radii: 26–34px.
    ========================================================================== */
 
 :root,
@@ -23,36 +23,12 @@
   --accent-glow: rgba(61, 125, 255, 0.6);
   --pink: #ff5c7a;
   --danger: #ff6b5e;
-  --glass: rgba(20, 14, 28, 0.34);
-  --glass-border: rgba(255, 255, 255, 0.2);
-  --dock: rgba(24, 18, 34, 0.34);
   --seg-active: rgba(255, 255, 255, 0.16);
   --shadow: 0 24px 60px -22px rgba(0, 0, 0, 0.7);
   --shadow-sm: 0 10px 26px -12px rgba(0, 0, 0, 0.5);
   --page: #d9d9de;
-  --liquid-bg:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.5) 0%, rgba(255, 255, 255, 0.16) 4%, rgba(255, 255, 255, 0.02) 12%, rgba(255, 255, 255, 0) 50%, rgba(255, 255, 255, 0.02) 86%, rgba(255, 255, 255, 0.2) 95%, rgba(255, 255, 255, 0.5) 100%) padding-box,
-    linear-gradient(180deg, rgba(255, 255, 255, 1) 0%, rgba(255, 255, 255, 0.6) 9%, rgba(255, 255, 255, 0.3) 50%, rgba(255, 255, 255, 0.65) 91%, rgba(255, 255, 255, 1) 100%) border-box;
-  --liquid-border: 2px solid transparent;
-  --liquid-sheen:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.7) 0%, rgba(255, 255, 255, 0.2) 3%, rgba(255, 255, 255, 0) 11%) 3% 0 / 44% 100% no-repeat,
-    linear-gradient(180deg, rgba(255, 255, 255, 0.45) 0%, rgba(255, 255, 255, 0.12) 3%, rgba(255, 255, 255, 0) 10%) 97% 0 / 40% 100% no-repeat;
-  --liquid-shadow:
-    0 20px 40px -14px rgba(0, 0, 0, 0.5),
-    0 6px 14px -8px rgba(0, 0, 0, 0.3),
-    inset 0 0 0 1px rgba(255, 255, 255, 0.22),
-    inset 0 2px 1px -1px rgba(255, 255, 255, 0.9),
-    inset 0 -3px 3px -2px rgba(255, 255, 255, 0.65),
-    inset 0 -12px 14px -13px rgba(0, 0, 0, 0.35);
-  --liquid-blur: blur(1px) saturate(115%);
-  --photo-blur: blur(1.5px) saturate(115%);
-  --sheet-bg:
-    linear-gradient(180deg, rgba(30, 26, 40, 0.66) 0%, rgba(20, 16, 30, 0.56) 45%, rgba(20, 16, 30, 0.68) 100%) padding-box,
-    linear-gradient(180deg, rgba(255, 255, 255, 0.9) 0%, rgba(255, 255, 255, 0.4) 14%, rgba(255, 255, 255, 0.18) 50%, rgba(255, 255, 255, 0.3) 100%) border-box;
-  --sheet-blur: blur(20px) saturate(160%) brightness(1.05);
-  --glass-fallback: rgba(24, 22, 30, 0.92);
-  --photo-fallback: rgba(20, 18, 26, 0.78);
-  --sheet-fallback: #16141c;
+  --sheet-solid: #1a1622;
+  --sheet-shadow: 0 -24px 70px rgba(0, 0, 0, 0.35);
   --spring: linear(.000, .048 3.1%, .157 6.3%, .291 9.4%, .427 12.5%, .553 15.6%, .662 18.8%, .752 21.9%, .823 25.0%, .879 28.1%, .920 31.3%, .950 34.4%, .971 37.5%, .985 40.6%, .994 43.8%, 1 46.9%, 1 100%);
   color-scheme: dark;
 }
@@ -75,36 +51,12 @@
   --accent-glow: rgba(106, 76, 247, 0.45);
   --pink: #e8375c;
   --danger: #e5483c;
-  --glass: rgba(255, 255, 255, 0.36);
-  --glass-border: rgba(255, 255, 255, 0.72);
-  --dock: rgba(255, 255, 255, 0.34);
   --seg-active: #ffffff;
   --shadow: 0 24px 60px -24px rgba(40, 40, 90, 0.3);
   --shadow-sm: 0 10px 26px -14px rgba(40, 40, 90, 0.22);
   --page: #e4e4ea;
-  --liquid-bg:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.6) 0%, rgba(255, 255, 255, 0.2) 4%, rgba(255, 255, 255, 0.03) 12%, rgba(255, 255, 255, 0) 50%, rgba(255, 255, 255, 0.03) 86%, rgba(255, 255, 255, 0.26) 95%, rgba(255, 255, 255, 0.6) 100%) padding-box,
-    linear-gradient(180deg, rgba(255, 255, 255, 1) 0%, rgba(255, 255, 255, 0.75) 9%, rgba(255, 255, 255, 0.5) 50%, rgba(255, 255, 255, 0.8) 91%, rgba(255, 255, 255, 1) 100%) border-box;
-  --liquid-border: 2px solid transparent;
-  --liquid-sheen:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.95) 0%, rgba(255, 255, 255, 0.35) 3%, rgba(255, 255, 255, 0) 11%) 3% 0 / 44% 100% no-repeat,
-    linear-gradient(180deg, rgba(255, 255, 255, 0.7) 0%, rgba(255, 255, 255, 0.2) 3%, rgba(255, 255, 255, 0) 10%) 97% 0 / 40% 100% no-repeat;
-  --liquid-shadow:
-    0 20px 40px -16px rgba(30, 30, 70, 0.3),
-    0 6px 14px -8px rgba(30, 30, 70, 0.18),
-    inset 0 0 0 1px rgba(255, 255, 255, 0.5),
-    inset 0 2px 1px -1px rgba(255, 255, 255, 1),
-    inset 0 -3px 3px -2px rgba(255, 255, 255, 0.85),
-    inset 0 -12px 14px -13px rgba(40, 40, 80, 0.2);
-  --liquid-blur: blur(1px) saturate(115%);
-  --photo-blur: blur(1.5px) saturate(115%);
-  --sheet-bg:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.78) 0%, rgba(252, 252, 255, 0.66) 45%, rgba(252, 252, 255, 0.78) 100%) padding-box,
-    linear-gradient(180deg, rgba(255, 255, 255, 1) 0%, rgba(255, 255, 255, 0.7) 14%, rgba(255, 255, 255, 0.45) 50%, rgba(255, 255, 255, 0.8) 100%) border-box;
-  --sheet-blur: blur(20px) saturate(160%) brightness(1.03);
-  --glass-fallback: rgba(252, 252, 255, 0.95);
-  --photo-fallback: rgba(20, 18, 26, 0.78);
-  --sheet-fallback: #fbfbff;
+  --sheet-solid: #fbfbff;
+  --sheet-shadow: 0 -24px 70px rgba(40, 40, 90, 0.22);
   color-scheme: light;
 }
 
@@ -606,24 +558,11 @@ a {
   display: grid;
   place-items: center;
   color: var(--text);
-  background: var(--liquid-bg);
-  border: var(--liquid-border);
-  box-shadow: var(--liquid-shadow);
-  backdrop-filter: var(--liquid-blur);
-  -webkit-backdrop-filter: var(--liquid-blur);
+  background: var(--chip);
+  border: 1px solid var(--line2);
   transition:
     transform 0.16s ease,
     background 0.2s ease;
-}
-
-.icon-btn:not(.plain)::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  background: var(--liquid-sheen);
-  opacity: 1;
-  pointer-events: none;
 }
 
 .icon-btn > * {
@@ -643,9 +582,6 @@ a {
 .icon-btn.plain {
   background: transparent;
   border-color: transparent;
-  box-shadow: none;
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
   color: var(--muted);
 }
 
@@ -665,14 +601,12 @@ a {
   box-shadow: 0 8px 18px -8px rgba(0, 0, 0, 0.45);
 }
 
-.icon-btn.dark::before {
-  background: none;
-}
-
 .glass-icon {
   width: 40px;
   height: 40px;
   color: #fff;
+  background: rgba(10, 10, 14, 0.5);
+  border: 1px solid rgba(255, 255, 255, 0.16);
 }
 
 .badge-dot::after {
@@ -1319,15 +1253,9 @@ a {
   z-index: 0;
 }
 
-/* Adaptive scrim + inner meniscus glow + micro RGB dispersion along the bezel */
+/* Adaptive scrim only: no inner glow, no dispersion. */
 .lg-scrim {
   z-index: 1;
-  box-shadow:
-    inset 0 0 0 1px rgba(255, 255, 255, 0.1),
-    inset 1px 0 0 rgba(255, 96, 96, 0.22),
-    inset -1px 0 0 rgba(96, 170, 255, 0.24),
-    inset 0 2px 6px rgba(255, 255, 255, 0.55),
-    inset 0 -3px 8px rgba(0, 0, 0, 0.28);
 }
 
 .lg-clear.lg-dark .lg-scrim {
@@ -1350,7 +1278,7 @@ a {
 .lg-rim {
   z-index: 3;
   padding: 1.25px;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.85) 0%, rgba(255, 255, 255, 0.15) 45%, rgba(255, 255, 255, 0.05) 55%, rgba(255, 255, 255, 0.65) 100%);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.42) 0%, rgba(255, 255, 255, 0.12) 45%, rgba(255, 255, 255, 0.06) 55%, rgba(255, 255, 255, 0.3) 100%);
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   -webkit-mask-composite: xor;
@@ -1419,27 +1347,12 @@ a {
   will-change: transform;
 }
 
-.dock-drop::before {
-  content: '';
-  position: absolute;
-  left: 16%;
-  right: 16%;
-  top: 3px;
-  height: 42%;
-  border-radius: 999px;
-  background: radial-gradient(70% 100% at 30% 0%, rgba(255, 255, 255, 0.55), transparent 72%);
-}
-
 :root[data-theme='light'] .dock-drop {
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.6) 0%, rgba(255, 255, 255, 0.24) 52%, rgba(255, 255, 255, 0.4) 100%);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.95),
     inset 0 -1px 0 rgba(255, 255, 255, 0.55),
     0 6px 14px -8px rgba(30, 30, 70, 0.28);
-}
-
-:root[data-theme='light'] .dock-drop::before {
-  background: radial-gradient(70% 100% at 30% 0%, rgba(255, 255, 255, 0.75), transparent 72%);
 }
 
 .nav-item {
@@ -1532,10 +1445,6 @@ a {
     0 6px 14px -6px rgba(0, 0, 0, 0.35);
 }
 
-.lg[data-lum='dark'] .dock-drop::before {
-  background: radial-gradient(70% 100% at 30% 0%, rgba(255, 255, 255, 0.55), transparent 72%);
-}
-
 .lg[data-lum='light'] .nav-item {
   color: rgba(20, 20, 30, 0.7);
 }
@@ -1559,10 +1468,6 @@ a {
     inset 0 1px 0 rgba(255, 255, 255, 0.95),
     inset 0 -1px 0 rgba(255, 255, 255, 0.55),
     0 6px 14px -8px rgba(30, 30, 70, 0.28);
-}
-
-.lg[data-lum='light'] .dock-drop::before {
-  background: radial-gradient(70% 100% at 30% 0%, rgba(255, 255, 255, 0.75), transparent 72%);
 }
 
 /* ============ Marketplace ============ */
@@ -1657,8 +1562,6 @@ a {
   color: #fff;
   background: rgba(12, 12, 16, 0.36);
   border: 1px solid rgba(255, 255, 255, 0.18);
-  backdrop-filter: blur(2px);
-  -webkit-backdrop-filter: blur(2px);
 }
 
 .heart-btn.liked {
@@ -1850,9 +1753,7 @@ a {
   z-index: 70;
   display: flex;
   align-items: flex-end;
-  background: rgba(10, 8, 14, 0.3);
-  backdrop-filter: blur(8px) saturate(140%);
-  -webkit-backdrop-filter: blur(8px) saturate(140%);
+  background: rgba(10, 8, 14, 0.46);
   animation: fadeIn 0.22s ease;
 }
 
@@ -1862,16 +1763,8 @@ a {
   overflow-y: auto;
   padding: 10px 20px calc(26px + env(safe-area-inset-bottom));
   border-radius: 34px 34px 0 0;
-  background: var(--sheet-bg);
-  border: var(--liquid-border);
-  border-bottom: 0;
-  backdrop-filter: var(--sheet-blur);
-  -webkit-backdrop-filter: var(--sheet-blur);
-  box-shadow:
-    0 -24px 70px rgba(0, 0, 0, 0.35),
-    inset 0 2px 2px -1px rgba(255, 255, 255, 0.7),
-    inset 2px 0 2px -2px rgba(255, 255, 255, 0.55),
-    inset -2px 0 2px -2px rgba(255, 255, 255, 0.55);
+  background: var(--sheet-solid);
+  box-shadow: var(--sheet-shadow);
   animation: slideUp 0.36s cubic-bezier(0.2, 0.9, 0.25, 1);
   scrollbar-width: none;
 }
@@ -2156,8 +2049,6 @@ textarea.input {
   border-radius: 20px;
   background: rgba(255, 255, 255, 0.14);
   border: 1px solid rgba(255, 255, 255, 0.24);
-  backdrop-filter: blur(2px);
-  -webkit-backdrop-filter: blur(2px);
   box-shadow: 0 10px 24px rgba(0, 0, 0, 0.3);
   color: #fff;
   cursor: grab;
@@ -2194,8 +2085,6 @@ textarea.input {
   opacity: 0;
   pointer-events: none;
   transition: opacity 0.2s ease;
-  backdrop-filter: blur(2px);
-  -webkit-backdrop-filter: blur(2px);
 }
 
 .stage-item.selected .tag {
@@ -2763,8 +2652,6 @@ textarea.input {
   border-radius: 22px;
   background: rgba(255, 255, 255, 0.15);
   border: 1px solid rgba(255, 255, 255, 0.26);
-  backdrop-filter: blur(2px);
-  -webkit-backdrop-filter: blur(2px);
   box-shadow: 0 12px 26px rgba(0, 0, 0, 0.32);
   color: #fff;
   transition: transform 0.28s cubic-bezier(0.2, 0.9, 0.25, 1);
@@ -2791,11 +2678,9 @@ textarea.input {
   padding: 9px 12px 9px 9px;
   border-radius: 999px;
   color: #fff;
-  background: var(--liquid-bg);
-  border: var(--liquid-border);
-  backdrop-filter: var(--photo-blur);
-  -webkit-backdrop-filter: var(--photo-blur);
-  box-shadow: var(--liquid-shadow);
+  background: rgba(12, 12, 16, 0.62);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 12px 30px -12px rgba(0, 0, 0, 0.45);
 }
 
 .player-top .icon-btn.dark {
@@ -2804,8 +2689,6 @@ textarea.input {
   background: rgba(255, 255, 255, 0.16);
   border: 1px solid rgba(255, 255, 255, 0.3);
   box-shadow: none;
-  backdrop-filter: var(--photo-blur);
-  -webkit-backdrop-filter: var(--photo-blur);
 }
 
 .bubble {
@@ -2888,45 +2771,7 @@ textarea.input {
   color: rgba(255, 255, 255, 0.64);
 }
 
-/* ============ Glass fallback (no backdrop-filter) ============ */
-
-@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  .nav,
-  .icon-btn:not(.plain):not(.accent):not(.dark),
-  .glass-icon,
-  .chip,
-  .btn.soft,
-  .search {
-    background: var(--glass-fallback);
-    border-color: rgba(255, 255, 255, 0.35);
-  }
-
-  .chip.active,
-  .btn.soft.active {
-    background: var(--text);
-    border-color: transparent;
-  }
-
-  .icon-btn.dark,
-  .pill.glass,
-  .hint-pill,
-  .player-card,
-  .player-top .icon-btn.dark,
-  .player-top,
-  .player-item {
-    background: var(--photo-fallback);
-  }
-
-  .sheet-backdrop {
-    background: rgba(10, 6, 16, 0.58);
-  }
-
-  .sheet {
-    background: var(--sheet-fallback);
-  }
-}
-
-/* ============ Liquid Glass fallbacks ============ */
+/* ============ Liquid Glass fallbacks (dock only) ============ */
 
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .lg-lens {
