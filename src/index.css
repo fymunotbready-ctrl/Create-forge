@@ -31,7 +31,7 @@
   --shadow-sm: 0 10px 26px -12px rgba(0, 0, 0, 0.5);
   --page: #d9d9de;
   --liquid-bg: transparent;
-  --liquid-border: rgba(255, 255, 255, 0.2);
+  --liquid-border: rgba(255, 255, 255, 0.14);
   --liquid-sheen: none;
   --liquid-shadow: 0 14px 34px -18px rgba(0, 0, 0, 0.4);
   --liquid-blur: blur(1.5px);
@@ -70,7 +70,7 @@
   --shadow-sm: 0 10px 26px -14px rgba(40, 40, 90, 0.22);
   --page: #e4e4ea;
   --liquid-bg: transparent;
-  --liquid-border: rgba(20, 20, 24, 0.1);
+  --liquid-border: rgba(20, 20, 24, 0.08);
   --liquid-sheen: none;
   --liquid-shadow: 0 14px 34px -18px rgba(20, 20, 40, 0.18);
   --liquid-blur: blur(1.5px);

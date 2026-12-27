@@ -7,6 +7,20 @@ import { ToastProvider } from './lib/toast';
 import { LegalPage } from './screens/Legal';
 import { LEGAL_META, type LegalKind } from './data/legal';
 
+// Reload once when a new app version takes over, so old cached files do not stay.
+if ('serviceWorker' in navigator) {
+  const hadController = Boolean(navigator.serviceWorker.controller);
+  let reloaded = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (reloaded) return;
+    reloaded = true;
+    if (hadController) window.location.reload();
+  });
+  navigator.serviceWorker.ready
+    .then((reg) => reg.update().catch(() => {}))
+    .catch(() => {});
+}
+
 function StatusBar() {
   return (
     <div className="statusbar" aria-hidden="true">
