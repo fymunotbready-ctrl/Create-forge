@@ -1,5 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
-import { SCENES, type Creation } from '../types';
+import { useEffect, useState } from 'react';
+import { KIND_LABEL, contentUrl, type Creation } from '../types';
+import { avatarBg, compact, initials } from '../lib/format';
+import { useStore } from '../lib/store';
+import { useToast } from '../lib/toast';
 import { Icon } from './Icons';
 
 interface Props {
@@ -7,146 +10,145 @@ interface Props {
   onClose: () => void;
 }
 
-interface Moved {
-  dx: number;
-  dy: number;
+function fileSize(n: number) {
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(0)} KB`;
+  return `${(n / (1024 * 1024)).toFixed(1)} MB`;
 }
 
 export function Player({ creation, onClose }: Props) {
-  const [bubble, setBubble] = useState<{ itemId: string; text: string } | null>(null);
-  const [moved, setMoved] = useState<Record<string, Moved>>({});
-  const [score, setScore] = useState(0);
-  const [pops, setPops] = useState<Record<string, number>>({});
-  const [collected, setCollected] = useState<string[]>([]);
-  const timers = useRef<number[]>([]);
-  const bubbleTimer = useRef<number | null>(null);
+  const store = useStore();
+  const { toast } = useToast();
+  const [text, setText] = useState<string | null>(null);
+  const [textErr, setTextErr] = useState(false);
+  const src = contentUrl(creation.id, creation.updatedAt);
+  const liked = store.liked.includes(creation.id);
+  const isMine = store.user?.sub === creation.authorId;
 
   useEffect(() => {
-    const t = timers.current;
+    if (creation.kind !== 'text') return;
+    let alive = true;
+    setText(null);
+    setTextErr(false);
+    fetch(src, { credentials: 'same-origin' })
+      .then((r) => (r.ok ? r.text() : Promise.reject(new Error('load'))))
+      .then((t) => alive && setText(t.slice(0, 200000)))
+      .catch(() => alive && setTextErr(true));
     return () => {
-      t.forEach((id) => window.clearTimeout(id));
-      if (bubbleTimer.current) window.clearTimeout(bubbleTimer.current);
+      alive = false;
     };
-  }, []);
+  }, [creation.kind, src]);
 
-  const scene = SCENES[creation.scene] ?? SCENES.dusk;
-  const hasScore = creation.rules.some((r) => r.action === 'score');
-
-  function tap(itemId: string) {
-    const itemRules = creation.rules.filter((r) => r.itemId === itemId);
-    if (!itemRules.length) return;
-    itemRules.forEach((r, idx) => {
-      if (r.action === 'say' && r.text) {
-        if (idx === 0) {
-          setBubble({ itemId, text: r.text });
-          if (bubbleTimer.current) window.clearTimeout(bubbleTimer.current);
-          bubbleTimer.current = window.setTimeout(() => setBubble(null), 2800);
-        }
-      } else if (r.action === 'score') {
-        const pts = r.points ?? 5;
-        if (collected.includes(itemId)) return;
-        setCollected((c) => [...c, itemId]);
-        setScore((s) => s + pts);
-        const id = window.setTimeout(() => {
-          setPops((p) => {
-            const next = { ...p };
-            delete next[itemId];
-            return next;
-          });
-        }, 380);
-        timers.current.push(id);
-        setPops((p) => ({ ...p, [itemId]: (p[itemId] ?? 0) + 1 }));
-      } else if (r.action === 'move') {
-        setMoved((m) => {
-          const cur = m[itemId];
-          if (cur) {
-            const next = { ...m };
-            delete next[itemId];
-            return next;
-          }
-          return { ...m, [itemId]: { dx: r.dx ?? 0, dy: r.dy ?? 0 } };
-        });
-      }
-    });
+  async function like() {
+    try {
+      await store.toggleLike(creation.id);
+    } catch (e) {
+      toast(e instanceof Error ? e.message : 'Could not like this yet');
+    }
   }
 
+  async function share() {
+    const link = `${location.origin}/?work=${creation.id}`;
+    try {
+      if (navigator.share) await navigator.share({ title: creation.title, url: link });
+      else {
+        await navigator.clipboard.writeText(link);
+        toast('Link copied');
+      }
+    } catch {
+      /* user closed share sheet */
+    }
+  }
+
+  const inline = creation.kind === 'image' || creation.kind === 'html' || creation.kind === 'audio' || creation.kind === 'video' || creation.kind === 'pdf' || creation.kind === 'text';
+
   return (
-    <div className="player" style={{ background: scene.css }} role="dialog" aria-label={creation.title}>
-      <div className="player-stage">
-        {/* soft decorative stars so empty scenes still feel alive */}
-        {creation.items.length === 0 && (
-          <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', textAlign: 'center', padding: 32 }}>
-            <div>
-              <div style={{ fontSize: 46, marginBottom: 10 }}>✨</div>
-              <strong style={{ display: 'block', fontSize: 20, fontWeight: 800 }}>Nothing here yet</strong>
-              <span style={{ fontSize: 13.5, opacity: 0.78 }}>This creation has no scene items.</span>
-            </div>
+    <div className="viewer" role="dialog" aria-label={creation.title}>
+      <div className="viewer-stage">
+        {creation.kind === 'image' && <img className="viewer-media" src={src} alt={creation.title} />}
+
+        {creation.kind === 'html' && (
+          <iframe
+            className="viewer-frame"
+            src={src}
+            title={creation.title}
+            sandbox="allow-scripts allow-forms allow-modals allow-popups allow-downloads allow-pointer-lock"
+            allow="fullscreen; autoplay; gamepad"
+          />
+        )}
+
+        {creation.kind === 'video' && <video className="viewer-media" src={src} controls playsInline preload="metadata" />}
+
+        {creation.kind === 'audio' && (
+          <div className="viewer-audio">
+            {creation.cover ? <img src={creation.cover} alt="" /> : <div className="viewer-audio-art" style={{ background: 'var(--card)' }}><Icon name="bolt" size={40} /></div>}
+            <div className="h3" style={{ textAlign: 'center' }}>{creation.title}</div>
+            <audio src={src} controls preload="metadata" />
           </div>
         )}
-        {creation.items.map((item, i) => {
-          const mv = moved[item.id];
-          const x = item.x + (mv?.dx ?? 0);
-          const y = item.y + (mv?.dy ?? 0);
-          const showBubble = bubble?.itemId === item.id;
-          const bubbleLeft = Math.min(80, Math.max(20, x));
-          return (
-            <div key={item.id}>
-              <button
-                className={`player-item ${pops[item.id] ? 'pop' : ''}`}
-                style={{
-                  left: `${Math.min(94, Math.max(6, x))}%`,
-                  top: `${Math.min(92, Math.max(8, y))}%`,
-                  width: item.size,
-                  height: item.size,
-                  fontSize: item.size * 0.56,
-                  zIndex: 2 + i,
-                }}
-                onClick={() => tap(item.id)}
-                aria-label={item.label}
-              >
-                <span aria-hidden="true">{item.emoji}</span>
-              </button>
-              {showBubble && (
-                <div
-                  className="bubble"
-                  style={{ left: `${bubbleLeft}%`, top: `calc(${Math.max(20, y - 4)}% - ${item.size / 2 + 8}px)` }}
-                >
-                  {bubble!.text}
-                </div>
-              )}
-            </div>
-          );
-        })}
+
+        {creation.kind === 'pdf' && <iframe className="viewer-frame" src={src} title={creation.title} />}
+
+        {creation.kind === 'text' && (
+          <div className="viewer-text-wrap">
+            {textErr ? (
+              <div className="empty"><strong>Could not load this text</strong><p>Try the download button below.</p></div>
+            ) : text === null ? (
+              <div className="caption center">Loading…</div>
+            ) : (
+              <pre className="viewer-text">{text}</pre>
+            )}
+          </div>
+        )}
+
+        {creation.kind === 'file' && (
+          <div className="viewer-file">
+            <span className="viewer-file-ico"><Icon name="folder" size={34} /></span>
+            <strong>{creation.fileName || creation.title}</strong>
+            <span className="caption">{KIND_LABEL[creation.kind]} · {fileSize(creation.fileSize)}</span>
+            <a className="btn primary sm" href={src} download={creation.fileName || 'file'}>
+              <Icon name="share" size={15} /> Download file
+            </a>
+          </div>
+        )}
       </div>
 
-      <div className="player-top">
-        <button className="icon-btn sm dark" onClick={onClose} aria-label="Close player">
+      <header className="viewer-top">
+        <button className="icon-btn sm dark" onClick={onClose} aria-label="Close">
           <Icon name="close" size={18} />
         </button>
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontSize: 15.5, fontWeight: 750, letterSpacing: '-0.015em', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-            {creation.title}
-          </div>
-          <div style={{ fontSize: 11.5, fontWeight: 600, opacity: 0.75 }}>by {creation.authorName}</div>
+        <div className="viewer-heading">
+          <strong>{creation.title}</strong>
+          <span>{KIND_LABEL[creation.kind]} · by {isMine ? 'You' : creation.authorName}</span>
         </div>
-        {hasScore && (
-          <div className="score-pill" aria-live="polite">
-            <Icon name="sparkle" size={17} />
-            {score}
-          </div>
-        )}
-      </div>
-
-      {creation.rules.length > 0 && !bubble && creation.items.length > 0 && (
-        <div className="hint-pill">Tap the characters and props</div>
-      )}
-
-      <div className="player-bottom">
-        <div className="player-card">
-          <strong>{creation.tagline || 'A human-made experience'}</strong>
-          <span>{creation.rules.length} interactions · {creation.items.length} scene items</span>
+        <div className="row" style={{ gap: 6 }}>
+          <button className="icon-btn sm dark" onClick={like} aria-label={liked ? 'Unlike' : 'Like'} style={{ color: liked ? '#FF5C7A' : '#fff' }}>
+            <Icon name={liked ? 'heartFill' : 'heart'} size={17} />
+          </button>
+          <button className="icon-btn sm dark" onClick={share} aria-label="Share">
+            <Icon name="share" size={16} />
+          </button>
         </div>
-      </div>
+      </header>
+
+      <footer className="viewer-bottom">
+        <div className="viewer-card">
+          <span className="avatar sm" style={{ background: avatarBg(creation.authorColor) }}>
+            {initials(creation.authorName)}
+          </span>
+          <div className="grow">
+            <strong>{creation.tagline || 'A human-made work.'}</strong>
+            <span>
+              {creation.authorName} · {compact(creation.likes)} likes · {compact(creation.views)} views
+            </span>
+          </div>
+          {inline && creation.hasFile && (
+            <a className="viewer-dl" href={src} download={creation.fileName || 'file'} aria-label="Download original">
+              <Icon name="share" size={15} /> Save
+            </a>
+          )}
+        </div>
+      </footer>
     </div>
   );
 }

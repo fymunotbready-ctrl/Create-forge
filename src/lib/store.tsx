@@ -1,197 +1,188 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ME, MY_COLOR, MY_NAME, SEED_CREATIONS } from '../data/seed';
-import type { Creation, ReportEntry } from '../types';
+import type { Creation, CreatorProfile, SessionUser } from '../types';
+import { api } from './api';
 
-const KEY = 'createforge_state_v1';
+const THEME_KEY = 'cf_theme';
 
-interface Persist {
+export interface StoreValue {
   theme: 'dark' | 'light';
+  user: SessionUser | null;
+  profile: CreatorProfile | null;
   creations: Creation[];
-  owned: string[];
   liked: string[];
   following: string[];
-  reports: ReportEntry[];
-  name: string;
-  bio: string;
-}
-
-function defaultState(): Persist {
-  return {
-    theme: 'light',
-    creations: SEED_CREATIONS,
-    owned: [],
-    liked: [],
-    following: ['mila', 'priya'],
-    reports: [],
-    name: MY_NAME,
-    bio: 'I build small worlds out of paper, light and stubborn ideas.',
-  };
-}
-
-function loadState(): Persist {
-  try {
-    const raw = localStorage.getItem(KEY);
-    if (!raw) return defaultState();
-    const parsed = JSON.parse(raw) as Partial<Persist>;
-    const base = defaultState();
-    return {
-      ...base,
-      ...parsed,
-      creations: Array.isArray(parsed.creations) && parsed.creations.length ? parsed.creations : base.creations,
-    };
-  } catch {
-    return defaultState();
-  }
-}
-
-export interface StoreValue extends Persist {
-  toggleLike: (id: string) => void;
-  toggleFollow: (authorId: string) => void;
-  purchase: (id: string) => void;
-  owns: (c: Creation) => boolean;
-  saveCreation: (c: Creation) => void;
-  deleteCreation: (id: string) => void;
-  publish: (id: string, patch: { price: number; tagline: string; category: string }) => void;
-  unpublish: (id: string) => void;
+  ready: boolean;
+  loading: boolean;
+  error: string | null;
+  refresh: () => Promise<void>;
+  toggleLike: (id: string) => Promise<void>;
+  toggleFollow: (authorId: string) => Promise<void>;
   addView: (id: string) => void;
-  submitReport: (target: string, reason: string, details: string) => void;
+  updateProfile: (patch: { name: string; bio: string }) => Promise<void>;
+  submitReport: (target: string, reason: string, details: string) => Promise<void>;
   toggleTheme: () => void;
-  updateMe: (patch: { name?: string; bio?: string }) => void;
-  resetDemo: () => void;
+}
+
+interface MeResponse {
+  user: SessionUser;
+  profile: CreatorProfile | null;
+  works: Creation[];
+  liked: string[];
+  following: string[];
 }
 
 const StoreContext = createContext<StoreValue | null>(null);
 
+function loadTheme(): 'dark' | 'light' {
+  try {
+    const saved = localStorage.getItem(THEME_KEY);
+    if (saved === 'dark' || saved === 'light') return saved;
+  } catch {
+    /* ignore */
+  }
+  return window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+}
+
 export function StoreProvider({ children }: { children: ReactNode }) {
-  const [state, setState] = useState<Persist>(loadState);
-  const first = useRef(true);
+  const [theme, setTheme] = useState<'dark' | 'light'>(loadTheme);
+  const [user, setUser] = useState<SessionUser | null>(null);
+  const [profile, setProfile] = useState<CreatorProfile | null>(null);
+  const [works, setWorks] = useState<Creation[]>([]);
+  const [liked, setLiked] = useState<string[]>([]);
+  const [following, setFollowing] = useState<string[]>([]);
+  const [ready, setReady] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const userRef = useRef<SessionUser | null>(null);
+  userRef.current = user;
 
   useEffect(() => {
-    document.documentElement.dataset.theme = state.theme;
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', state.theme === 'dark' ? '#000000' : '#F5F5F7');
-  }, [state.theme]);
-
-  useEffect(() => {
-    if (first.current) {
-      first.current = false;
-      return;
-    }
+    document.documentElement.dataset.theme = theme;
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? '#000000' : '#F5F5F7');
     try {
-      localStorage.setItem(KEY, JSON.stringify(state));
+      localStorage.setItem(THEME_KEY, theme);
     } catch {
-      /* storage full or blocked: keep working in memory */
+      /* ignore */
     }
-  }, [state]);
+  }, [theme]);
 
-  const owns = useCallback(
-    (c: Creation) => c.authorId === ME || c.price === 0 || state.owned.includes(c.id),
-    [state.owned],
+  const refresh = useCallback(async () => {
+    setLoading(true);
+    try {
+      const feed = await api<{ works: Creation[] }>('/api/works');
+      const map = new Map<string, Creation>();
+      feed.works.forEach((w) => map.set(w.id, w));
+      if (userRef.current) {
+        const me = await api<MeResponse>('/api/me');
+        setProfile(me.profile);
+        setLiked(me.liked);
+        setFollowing(me.following);
+        me.works.forEach((w) => map.set(w.id, w));
+      } else {
+        setProfile(null);
+        setLiked([]);
+        setFollowing([]);
+      }
+      setWorks([...map.values()].sort((a, b) => b.updatedAt - a.updatedAt));
+      setError(null);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not load the feed.');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      try {
+        const s = await api<{ user: SessionUser | null }>('/auth/freebuff/session');
+        if (!alive) return;
+        setUser(s.user);
+        userRef.current = s.user;
+      } catch {
+        /* treat as signed out */
+      }
+      if (!alive) return;
+      setReady(true);
+      await refresh();
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [refresh]);
+
+  const toggleLike = useCallback(
+    async (id: string) => {
+      if (!userRef.current) throw new Error('Sign in to like work.');
+      const wasLiked = liked.includes(id);
+      setLiked((l) => (wasLiked ? l.filter((x) => x !== id) : [...l, id]));
+      setWorks((ws) => ws.map((w) => (w.id === id ? { ...w, likes: Math.max(0, w.likes + (wasLiked ? -1 : 1)) } : w)));
+      try {
+        const r = await api<{ liked: boolean; likes: number }>(`/api/works/${id}/like`, { method: 'POST' });
+        setLiked((l) => (r.liked ? (l.includes(id) ? l : [...l, id]) : l.filter((x) => x !== id)));
+        setWorks((ws) => ws.map((w) => (w.id === id ? { ...w, likes: r.likes } : w)));
+      } catch (e) {
+        setLiked((l) => (wasLiked ? (l.includes(id) ? l : [...l, id]) : l.filter((x) => x !== id)));
+        setWorks((ws) => ws.map((w) => (w.id === id ? { ...w, likes: Math.max(0, w.likes + (wasLiked ? 1 : -1)) } : w)));
+        throw e;
+      }
+    },
+    [liked],
   );
+
+  const toggleFollow = useCallback(
+    async (authorId: string) => {
+      if (!userRef.current) throw new Error('Sign in to follow creators.');
+      const was = following.includes(authorId);
+      setFollowing((f) => (was ? f.filter((x) => x !== authorId) : [...f, authorId]));
+      try {
+        const r = await api<{ following: boolean; followers: number }>(`/api/creators/${encodeURIComponent(authorId)}/follow`, { method: 'POST' });
+        setFollowing((f) => (r.following ? (f.includes(authorId) ? f : [...f, authorId]) : f.filter((x) => x !== authorId)));
+        if (userRef.current?.sub === authorId) setProfile((p) => (p ? { ...p, followers: r.followers } : p));
+      } catch (e) {
+        setFollowing((f) => (was ? (f.includes(authorId) ? f : [...f, authorId]) : f.filter((x) => x !== authorId)));
+        throw e;
+      }
+    },
+    [following],
+  );
+
+  const addView = useCallback((id: string) => {
+    setWorks((ws) => ws.map((w) => (w.id === id ? { ...w, views: w.views + 1 } : w)));
+    api(`/api/works/${id}/view`, { method: 'POST' }).catch(() => {});
+  }, []);
+
+  const updateProfile = useCallback(async (patch: { name: string; bio: string }) => {
+    await api('/api/profile', { method: 'POST', body: JSON.stringify(patch) });
+    setProfile((p) => (p ? { ...p, name: patch.name.trim(), bio: patch.bio.trim() } : p));
+    await refresh();
+  }, [refresh]);
+
+  const submitReport = useCallback(async (target: string, reason: string, details: string) => {
+    await api('/api/reports', { method: 'POST', body: JSON.stringify({ target, reason, details }) });
+  }, []);
 
   const value = useMemo<StoreValue>(
     () => ({
-      ...state,
-      owns,
-      toggleLike: (id) =>
-        setState((s) => {
-          const wasLiked = s.liked.includes(id);
-          return {
-            ...s,
-            liked: wasLiked ? s.liked.filter((x) => x !== id) : [...s.liked, id],
-            creations: s.creations.map((c) =>
-              c.id === id ? { ...c, likes: Math.max(0, c.likes + (wasLiked ? -1 : 1)) } : c,
-            ),
-          };
-        }),
-      toggleFollow: (authorId) =>
-        setState((s) => ({
-          ...s,
-          following: s.following.includes(authorId)
-            ? s.following.filter((x) => x !== authorId)
-            : [...s.following, authorId],
-        })),
-      purchase: (id) =>
-        setState((s) => {
-          if (s.owned.includes(id)) return s;
-          return {
-            ...s,
-            owned: [...s.owned, id],
-            creations: s.creations.map((c) => (c.id === id ? { ...c, sales: c.sales + 1 } : c)),
-          };
-        }),
-      saveCreation: (c) =>
-        setState((s) => {
-          const stamped = { ...c, updatedAt: Date.now(), authorName: s.name, authorColor: MY_COLOR };
-          const exists = s.creations.some((x) => x.id === c.id);
-          return {
-            ...s,
-            creations: exists
-              ? s.creations.map((x) => (x.id === c.id ? stamped : x))
-              : [stamped, ...s.creations],
-          };
-        }),
-      deleteCreation: (id) =>
-        setState((s) => ({
-          ...s,
-          creations: s.creations.filter((c) => c.id !== id || c.authorId !== ME),
-        })),
-      publish: (id, patch) =>
-        setState((s) => ({
-          ...s,
-          creations: s.creations.map((c) =>
-            c.id === id
-              ? {
-                  ...c,
-                  published: true,
-                  price: patch.price,
-                  tagline: patch.tagline || c.tagline,
-                  category: patch.category,
-                  updatedAt: Date.now(),
-                }
-              : c,
-          ),
-        })),
-      unpublish: (id) =>
-        setState((s) => ({
-          ...s,
-          creations: s.creations.map((c) => (c.id === id ? { ...c, published: false, price: 0 } : c)),
-        })),
-      addView: (id) =>
-        setState((s) => ({
-          ...s,
-          creations: s.creations.map((c) => (c.id === id ? { ...c, views: c.views + 1 } : c)),
-        })),
-      submitReport: (target, reason, details) =>
-        setState((s) => ({
-          ...s,
-          reports: [
-            { id: `r${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, target, reason, details, at: Date.now() },
-            ...s.reports,
-          ],
-        })),
-      toggleTheme: () =>
-        setState((s) => ({ ...s, theme: s.theme === 'dark' ? 'light' : 'dark' })),
-      updateMe: (patch) =>
-        setState((s) => {
-          const name = patch.name?.trim() || s.name;
-          const bio = patch.bio ?? s.bio;
-          return {
-            ...s,
-            name,
-            bio,
-            creations: s.creations.map((c) => (c.authorId === ME ? { ...c, authorName: name } : c)),
-          };
-        }),
-      resetDemo: () => {
-        try {
-          localStorage.removeItem(KEY);
-        } catch {
-          /* ignore */
-        }
-        setState(defaultState());
-      },
+      theme,
+      user,
+      profile,
+      creations: works,
+      liked,
+      following,
+      ready,
+      loading,
+      error,
+      refresh,
+      toggleLike,
+      toggleFollow,
+      addView,
+      updateProfile,
+      submitReport,
+      toggleTheme: () => setTheme((t) => (t === 'dark' ? 'light' : 'dark')),
     }),
-    [state, owns],
+    [theme, user, profile, works, liked, following, ready, loading, error, refresh, toggleLike, toggleFollow, addView, updateProfile, submitReport],
   );
 
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;

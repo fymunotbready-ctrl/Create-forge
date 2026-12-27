@@ -13,7 +13,7 @@ const TABS: { key: ScreenName; label: string; icon: IconName }[] = [
   { key: 'discover', label: 'Discover', icon: 'home' },
   { key: 'projects', label: 'Projects', icon: 'folder' },
   { key: 'studio', label: 'Create', icon: 'plus' },
-  { key: 'market', label: 'Market', icon: 'store' },
+  { key: 'market', label: 'Explore', icon: 'grid' },
   { key: 'profile', label: 'Profile', icon: 'user' },
 ];
 

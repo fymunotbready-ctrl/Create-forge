@@ -14,7 +14,7 @@ export const REPORT_REASONS = [
 ];
 
 interface Props {
-  /** what is being reported, for example "app" or "creation:lanterns" */
+  /** what is being reported, for example "app" or "creation:<id>" */
   target: string;
   title: string;
   onClose: () => void;
@@ -25,6 +25,27 @@ export function ReportSheet({ target, title, onClose }: Props) {
   const { toast } = useToast();
   const [reason, setReason] = useState<string | null>(null);
   const [details, setDetails] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+
+  async function submit() {
+    if (!reason || busy) return;
+    if (!store.user) {
+      setErr('Sign in to send a report.');
+      return;
+    }
+    setBusy(true);
+    setErr(null);
+    try {
+      await store.submitReport(target, reason, details.trim());
+      onClose();
+      toast('Report sent for review');
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : 'Could not send the report.');
+    } finally {
+      setBusy(false);
+    }
+  }
 
   return (
     <Sheet onClose={onClose}>
@@ -61,18 +82,11 @@ export function ReportSheet({ target, title, onClose }: Props) {
         />
       </label>
       <p className="caption" style={{ marginBottom: 12 }}>
-        This version saves reports on your device only. Do not include private personal data.
+        Do not include private personal data. Reports go to the review team only.
       </p>
-      <button
-        className="btn primary block"
-        disabled={!reason}
-        onClick={() => {
-          store.submitReport(target, reason ?? 'Something else', details.trim());
-          onClose();
-          toast('Report saved for review');
-        }}
-      >
-        <Icon name="check" size={17} /> Submit report
+      {err && <p className="form-error" role="alert">{err}</p>}
+      <button className="btn primary block" disabled={!reason || busy} onClick={submit}>
+        <Icon name="check" size={17} /> {busy ? 'Sending…' : 'Submit report'}
       </button>
     </Sheet>
   );

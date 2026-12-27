@@ -1,5 +1,3 @@
-export const money = (n: number) => `$${n.toFixed(2)}`;
-
 export const compact = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(n >= 10000 ? 0 : 1)}k` : `${n}`);
 
 export function timeAgo(ts: number): string {
@@ -24,26 +22,3 @@ export const initials = (name: string) =>
     .toUpperCase();
 
 export const avatarBg = (color: string) => `linear-gradient(140deg, ${color}, ${color}b8)`;
-
-export const uid = (prefix = 'id') => `${prefix}_${Math.random().toString(36).slice(2, 9)}${Date.now().toString(36).slice(-3)}`;
-
-/** Tiny WebAudio blip so asset sounds can be previewed without audio files. */
-export function playTone(freq: number) {
-  try {
-    const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-    const ctx = new Ctx();
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(freq, ctx.currentTime);
-    gain.gain.setValueAtTime(0.0001, ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.12, ctx.currentTime + 0.02);
-    gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.7);
-    osc.connect(gain).connect(ctx.destination);
-    osc.start();
-    osc.stop(ctx.currentTime + 0.75);
-    osc.onended = () => void ctx.close();
-  } catch {
-    /* audio not available */
-  }
-}

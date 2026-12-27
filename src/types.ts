@@ -1,84 +1,68 @@
 export type ScreenName = 'discover' | 'studio' | 'market' | 'projects' | 'profile';
 
-export type AssetKind = 'character' | 'prop' | 'sound';
-
-export interface AssetDef {
-  id: string;
-  name: string;
-  kind: AssetKind;
-  emoji: string;
-  color: string;
-  by: string;
-  tone?: number;
-}
-
-export interface SceneItem {
-  id: string;
-  assetId: string;
-  label: string;
-  emoji: string;
-  color: string;
-  /** center position in percent of the stage */
-  x: number;
-  y: number;
-  /** tile size in pixels */
-  size: number;
-}
-
-export type RuleAction = 'say' | 'score' | 'move';
-
-export interface Rule {
-  id: string;
-  itemId: string;
-  action: RuleAction;
-  text?: string;
-  points?: number;
-  dx?: number;
-  dy?: number;
-}
+export type CreationKind = 'image' | 'html' | 'audio' | 'video' | 'pdf' | 'text' | 'file';
 
 export interface Creation {
   id: string;
   title: string;
   tagline: string;
   category: string;
+  kind: CreationKind;
+  /** cover image URL, or an empty string */
   cover: string;
-  scene: string;
+  hasFile: boolean;
+  fileName: string;
+  fileType: string;
+  fileSize: number;
   authorId: string;
   authorName: string;
   authorColor: string;
-  price: number;
-  published: boolean;
-  featured?: boolean;
-  items: SceneItem[];
-  rules: Rule[];
+  status: 'draft' | 'published';
   likes: number;
   views: number;
-  sales: number;
+  createdAt: number;
   updatedAt: number;
 }
 
-export interface ReportEntry {
+export interface CreatorProfile {
   id: string;
-  target: string;
-  reason: string;
-  details: string;
-  at: number;
-}
-
-export interface SceneDef {
   name: string;
-  css: string;
+  bio: string;
+  color: string;
+  followers: number;
+  following: number;
 }
 
-export const SCENES: Record<string, SceneDef> = {
-  dusk: { name: 'Dusk', css: 'linear-gradient(165deg,#2b1e4a 0%,#6b3fa0 48%,#f0a35e 100%)' },
-  forest: { name: 'Forest', css: 'linear-gradient(165deg,#0f2e24 0%,#1f5c3f 55%,#8fbf6a 100%)' },
-  lagoon: { name: 'Lagoon', css: 'linear-gradient(165deg,#0b2a3c 0%,#1b6c86 55%,#7fd6c2 100%)' },
-  ember: { name: 'Ember', css: 'linear-gradient(165deg,#3a0d12 0%,#a2321f 55%,#ffb347 100%)' },
-  night: { name: 'Night', css: 'linear-gradient(165deg,#0a0f1f 0%,#1b2550 55%,#4d6bff 100%)' },
-  candy: { name: 'Candy', css: 'linear-gradient(165deg,#3b1240 0%,#c2447e 55%,#ffd1a9 100%)' },
-  paper: { name: 'Paper', css: 'linear-gradient(165deg,#e8dfcf 0%,#f7f1e6 55%,#d2bfa2 100%)' },
+export interface SessionUser {
+  sub: string;
+  name: string;
+  email: string;
+  picture: string;
+}
+
+export const CATEGORIES = ['All', 'Art', 'Story', 'Game', 'Music', 'Video', 'Comic', 'Other'];
+
+export const KIND_LABEL: Record<CreationKind, string> = {
+  image: 'Image',
+  html: 'Interactive',
+  audio: 'Audio',
+  video: 'Video',
+  pdf: 'PDF',
+  text: 'Writing',
+  file: 'File',
 };
 
-export const CATEGORIES = ['All', 'Story', 'Game', 'Puzzle', 'Experience', 'Comic'];
+export const CATEGORY_COVER: Record<string, string> = {
+  Art: 'linear-gradient(160deg,#22303f 0%,#0c1117 100%)',
+  Story: 'linear-gradient(160deg,#3a2a1e 0%,#120d0a 100%)',
+  Game: 'linear-gradient(160deg,#1f2a44 0%,#0a0e17 100%)',
+  Music: 'linear-gradient(160deg,#1e3a33 0%,#0a1412 100%)',
+  Video: 'linear-gradient(160deg,#3a1f2c 0%,#140b0f 100%)',
+  Comic: 'linear-gradient(160deg,#3b3320 0%,#14110a 100%)',
+  Other: 'linear-gradient(160deg,#2c2c30 0%,#0e0e10 100%)',
+};
+
+export const coverFor = (c: Pick<Creation, 'cover' | 'category'>) =>
+  c.cover || CATEGORY_COVER[c.category] || CATEGORY_COVER.Other;
+
+export const contentUrl = (id: string, v: number) => `/api/file/${id}/content?v=${v}`;

@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
-import { CATEGORIES, SCENES } from '../types';
-import { avatarBg, compact, initials, money } from '../lib/format';
+import { CATEGORIES, KIND_LABEL, coverFor } from '../types';
+import { avatarBg, compact, initials } from '../lib/format';
 import { useStore } from '../lib/store';
 import { useToast } from '../lib/toast';
 import { Icon } from '../components/Icons';
@@ -21,21 +21,40 @@ export function Marketplace({ initialCategory, initialDetail, onPlay }: Props) {
   const [category, setCategory] = useState(initialCategory || 'All');
   const [detailId, setDetailId] = useState<string | null>(initialDetail ?? null);
   const [creatorId, setCreatorId] = useState<string | null>(null);
-  const searchRef = useRef<HTMLInputElement>(null);
   const [reportId, setReportId] = useState<string | null>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
 
   const results = useMemo(() => {
     const base = creationSearch(store.creations, query, category);
     return [...base].sort((a, b) => b.likes - a.likes);
   }, [store.creations, query, category]);
 
-  const detail = detailId ? store.creations.find((c) => c.id === detailId) ?? null : null;
-  const isMine = !!detail && detail.authorId === 'me';
+  const detail = detailId ? store.creations.find((c) => c.id === detailId && c.status === 'published') ?? null : null;
+  const isMine = !!detail && detail.authorId === store.user?.sub;
 
-  function unlock() {
-    if (!detail) return;
-    store.purchase(detail.id);
-    toast('Added to your library');
+  async function like(id: string) {
+    if (!store.user) {
+      toast('Sign in to like work');
+      return;
+    }
+    try {
+      await store.toggleLike(id);
+    } catch (e) {
+      toast(e instanceof Error ? e.message : 'Could not like this yet');
+    }
+  }
+
+  async function share(id: string) {
+    const link = `${location.origin}/?work=${id}`;
+    try {
+      if (navigator.share) await navigator.share({ title: detail?.title || 'CreateForge', url: link });
+      else {
+        await navigator.clipboard.writeText(link);
+        toast('Link copied');
+      }
+    } catch {
+      /* closed */
+    }
   }
 
   return (
@@ -52,13 +71,13 @@ export function Marketplace({ initialCategory, initialDetail, onPlay }: Props) {
           >
             <Icon name="layers" size={18} />
           </button>
-          <div className="wordmark">Market</div>
+          <div className="wordmark">Explore</div>
           <button className="icon-btn" onClick={() => searchRef.current?.focus()} aria-label="Search">
             <Icon name="search" size={18} />
           </button>
         </header>
         <div className="intro">
-          <div className="label">Marketplace</div>
+          <div className="label">Explore</div>
           <h1 className="display sm">
             Made by <em>people</em>
           </h1>
@@ -70,8 +89,8 @@ export function Marketplace({ initialCategory, initialDetail, onPlay }: Props) {
             ref={searchRef}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search creations, creators, moods"
-            aria-label="Search marketplace"
+            placeholder="Search works, creators, categories"
+            aria-label="Search works"
           />
           {query && (
             <button onClick={() => setQuery('')} aria-label="Clear search">
@@ -90,17 +109,17 @@ export function Marketplace({ initialCategory, initialDetail, onPlay }: Props) {
 
         <div className="section-head" style={{ marginTop: 22 }}>
           <div>
-            <div className="label">Original stories, games and experiences</div>
-            <h2 className="h2">{category === 'All' ? 'Trending now' : category}</h2>
+            <div className="label">Art, stories, games, music and more</div>
+            <h2 className="h2">{category === 'All' ? 'Latest' : category}</h2>
           </div>
           <span className="caption">{results.length} found</span>
         </div>
 
         {results.length === 0 ? (
           <div className="empty">
-            <div className="big">🔍</div>
-            <strong>No creations match</strong>
-            <p>Try another word or clear the filters.</p>
+            <div className="big"><Icon name="search" size={32} /></div>
+            <strong>No works match</strong>
+            <p>{store.creations.some((c) => c.status === 'published') ? 'Try another word or clear the filters.' : 'Nothing has been published yet.'}</p>
             <button
               className="btn sm soft"
               onClick={() => {
@@ -121,8 +140,8 @@ export function Marketplace({ initialCategory, initialDetail, onPlay }: Props) {
                     {c.cover ? (
                       <img src={c.cover} alt={c.title} loading="lazy" />
                     ) : (
-                      <div style={{ width: '100%', height: '100%', background: (SCENES[c.scene] ?? SCENES.dusk).css, display: 'grid', placeItems: 'center', fontSize: 46 }}>
-                        {c.items[0]?.emoji ?? '✨'}
+                      <div style={{ width: '100%', height: '100%', background: coverFor(c), display: 'grid', placeItems: 'center', color: 'rgba(255,255,255,0.5)' }}>
+                        <Icon name="layers" size={44} />
                       </div>
                     )}
                     <div className="cover-top">
@@ -132,7 +151,7 @@ export function Marketplace({ initialCategory, initialDetail, onPlay }: Props) {
                       className={`heart-btn ${liked ? 'liked' : ''}`}
                       onClick={(e) => {
                         e.stopPropagation();
-                        store.toggleLike(c.id);
+                        like(c.id);
                       }}
                       aria-label={liked ? 'Unlike' : 'Like'}
                     >
@@ -150,13 +169,13 @@ export function Marketplace({ initialCategory, initialDetail, onPlay }: Props) {
                       </span>
                     </div>
                     <div className="market-foot">
-                      <span className="author-row" style={{ color: 'var(--muted)' }}>
+                      <span className="author-row">
                         <span className="avatar sm" style={{ width: 22, height: 22, fontSize: 9, background: avatarBg(c.authorColor) }}>
                           {initials(c.authorName)}
                         </span>
-                        {c.authorId === 'me' ? 'You' : c.authorName.split(' ')[0]}
+                        {c.authorId === store.user?.sub ? 'You' : c.authorName.split(' ')[0]}
                       </span>
-                      <span className={c.price > 0 ? 'price' : 'price free'}>{c.price > 0 ? money(c.price) : 'Free'}</span>
+                      <span className="price">{KIND_LABEL[c.kind]}</span>
                     </div>
                   </div>
                 </div>
@@ -172,8 +191,8 @@ export function Marketplace({ initialCategory, initialDetail, onPlay }: Props) {
             {detail.cover ? (
               <img src={detail.cover} alt={detail.title} />
             ) : (
-              <div className="hero-fallback" style={{ background: (SCENES[detail.scene] ?? SCENES.dusk).css }}>
-                {detail.items[0]?.emoji ?? '✨'}
+              <div className="hero-fallback" style={{ background: coverFor(detail), color: 'rgba(255,255,255,0.55)' }}>
+                <Icon name="layers" size={72} />
               </div>
             )}
             <div className="hero-shade" />
@@ -183,29 +202,31 @@ export function Marketplace({ initialCategory, initialDetail, onPlay }: Props) {
               </button>
               <div className="row" style={{ gap: 6 }}>
                 <span className="pill glass">{detail.category}</span>
-                <span className="pill glass">{detail.price > 0 ? money(detail.price) : 'Free'}</span>
+                <span className="pill glass">{KIND_LABEL[detail.kind]}</span>
               </div>
             </div>
           </div>
 
           <div style={{ marginTop: 16 }}>
-            <div className="label">{isMine ? 'Your creation' : `By ${detail.authorName}`}</div>
+            <div className="label">{isMine ? 'Your work' : `By ${detail.authorName}`}</div>
             <h2 className="display sm" style={{ marginTop: 4 }}>
               {detail.title}
             </h2>
-            <p className="detail-desc">{detail.tagline || 'A hand-made creation.'}</p>
+            <p className="detail-desc">{detail.tagline || 'A human-made work.'}</p>
           </div>
 
           <div className="meta-row">
             <span>
-              <Icon name="heart" size={14} /> {compact(detail.likes)}
+              <Icon name="heart" size={14} /> {compact(detail.likes)} likes
             </span>
             <span>
-              <Icon name="eye" size={15} /> {compact(detail.views)}
+              <Icon name="eye" size={15} /> {compact(detail.views)} views
             </span>
-            <span>
-              <Icon name="dollar" size={14} /> {detail.sales} sold
-            </span>
+            {detail.fileSize > 0 && (
+              <span>
+                <Icon name="layers" size={14} /> {(detail.fileSize / (1024 * 1024)).toFixed(1)} MB
+              </span>
+            )}
           </div>
 
           <div className="detail-card">
@@ -216,7 +237,7 @@ export function Marketplace({ initialCategory, initialDetail, onPlay }: Props) {
               <span style={{ minWidth: 0, textAlign: 'left' }}>
                 <strong>{detail.authorName}</strong>
                 <span className="caption" style={{ display: 'block' }}>
-                  {detail.authorId === 'me' ? 'You' : 'View creator'}
+                  {isMine ? 'You' : 'View creator'}
                 </span>
               </span>
             </button>
@@ -225,69 +246,41 @@ export function Marketplace({ initialCategory, initialDetail, onPlay }: Props) {
             </span>
           </div>
 
-          {detail.items.length > 0 && (
-            <div className="detail-card col">
-              <div className="label">Inside the scene · {detail.items.length}</div>
-              <div className="cast-row">
-                {detail.items.map((i) => (
-                  <span key={i.id} className="cast-item">
-                    <span className="cast-emoji" style={{ background: `${i.color}33` }}>
-                      {i.emoji}
-                    </span>
-                    <span>{i.label.split(' ')[0]}</span>
-                  </span>
-                ))}
-              </div>
-            </div>
-          )}
-
           <div className="detail-cta">
             <div style={{ flex: 1, minWidth: 0 }}>
-              <div className="h3">{detail.price > 0 ? money(detail.price) : 'Free'}</div>
-              <div className="caption">
-                {detail.price > 0 ? 'One-time unlock · yours forever' : 'Free to play and remix'}
-              </div>
+              <div className="h3">{KIND_LABEL[detail.kind]}</div>
+              <div className="caption">Free to open · made by a person</div>
             </div>
-            {store.owns(detail) ? (
-              <button className="btn primary sm" onClick={() => onPlay(detail.id)}>
-                <Icon name="play" size={15} /> Play now
-              </button>
-            ) : (
-              <button className="btn primary sm" onClick={unlock}>
-                <Icon name="bolt" size={15} /> Unlock
-              </button>
-            )}
+            <button className="btn primary sm" onClick={() => onPlay(detail.id)}>
+              <Icon name="play" size={15} /> Open
+            </button>
           </div>
 
           <div className="row" style={{ marginTop: 12, flexWrap: 'wrap' }}>
             <button
               className={`btn soft sm ${store.liked.includes(detail.id) ? 'active' : ''}`}
-              onClick={() => store.toggleLike(detail.id)}
+              onClick={() => like(detail.id)}
               style={{ flex: 'none', color: store.liked.includes(detail.id) ? 'var(--pink)' : 'var(--text)' }}
             >
               <Icon name={store.liked.includes(detail.id) ? 'heartFill' : 'heart'} size={17} />
               {compact(detail.likes)}
             </button>
-            <button className="btn ghost sm" onClick={() => toast('Share link copied')}>
+            <button className="btn ghost sm" onClick={() => share(detail.id)}>
               <Icon name="share" size={16} /> Share
             </button>
-            {isMine ? (
-              <button className="btn ghost sm" onClick={() => { setDetailId(null); toast('Open it from My Projects to edit'); }}>
-                <Icon name="pencil" size={16} /> Yours
-              </button>
-            ) : (
+            {!isMine && (
               <button className="btn ghost sm" onClick={() => setReportId(detail.id)}>
                 <Icon name="bolt" size={16} /> Report
               </button>
             )}
           </div>
           <p className="caption center" style={{ marginTop: 16, color: 'var(--faint)' }}>
-            100% human-made · no AI generated content
+            Human-made only · no AI-generated content
           </p>
         </Sheet>
       )}
 
-      {reportId && <ReportSheet target={`creation:${reportId}`} title="Report this creation" onClose={() => setReportId(null)} />}
+      {reportId && <ReportSheet target={`creation:${reportId}`} title="Report this work" onClose={() => setReportId(null)} />}
 
       {creatorId && (
         <div className="sheet-backdrop" onClick={() => setCreatorId(null)} role="dialog" aria-modal="true">

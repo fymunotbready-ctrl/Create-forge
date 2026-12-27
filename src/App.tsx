@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ScreenName } from './types';
 import { useStore } from './lib/store';
 import { BottomNav } from './components/BottomNav';
@@ -10,24 +10,56 @@ import { Studio } from './screens/Studio';
 import { Marketplace } from './screens/Marketplace';
 import { Projects } from './screens/Projects';
 import { Profile } from './screens/Profile';
+import { Welcome } from './screens/Welcome';
 
 export default function App() {
   const store = useStore();
+  const path = window.location.pathname.replace(/\/+$/, '');
+  const authRoute = path === '/login' || path === '/signup';
+  const [guest, setGuest] = useState(() => {
+    try {
+      if (sessionStorage.getItem('cf_guest') === '1') return true;
+      const q = new URLSearchParams(window.location.search);
+      if (q.has('guest')) {
+        sessionStorage.setItem('cf_guest', '1');
+        return true;
+      }
+    } catch {
+      /* ignore */
+    }
+    return false;
+  });
   const [screen, setScreen] = useState<ScreenName>('discover');
   const [studioId, setStudioId] = useState<string | null>(null);
   const [marketCategory, setMarketCategory] = useState('All');
   const [playingId, setPlayingId] = useState<string | null>(null);
   const [creatorId, setCreatorId] = useState<string | null>(null);
   const [pendingDetail, setPendingDetail] = useState<string | null>(null);
+  const deepLinkDone = useRef(false);
 
   const playing = playingId ? store.creations.find((c) => c.id === playingId) ?? null : null;
 
-  function openPlay(id: string) {
-    const c = store.creations.find((x) => x.id === id);
-    if (!c) return;
-    if (c.authorId !== 'me') store.addView(id);
-    setPlayingId(id);
-  }
+  // Open a shared work link: /?work=<id>
+  useEffect(() => {
+    if (deepLinkDone.current || !store.ready) return;
+    deepLinkDone.current = true;
+    const id = new URLSearchParams(window.location.search).get('work');
+    if (id) setPlayingId(id);
+  }, [store.ready]);
+
+  useEffect(() => {
+    if (authRoute && store.user) window.history.replaceState(null, '', '/');
+  }, [authRoute, store.user]);
+
+  const openPlay = useCallback(
+    (id: string) => {
+      const c = store.creations.find((x) => x.id === id);
+      if (!c) return;
+      if (c.authorId !== store.user?.sub && c.status === 'published') store.addView(id);
+      setPlayingId(id);
+    },
+    [store],
+  );
 
   function openEdit(id: string) {
     setStudioId(id);
@@ -41,6 +73,7 @@ export default function App() {
   }
 
   function navigate(next: ScreenName) {
+    if (next === 'studio') setStudioId(null);
     setScreen(next);
     if (next === 'market') {
       setPendingDetail(null);
@@ -48,35 +81,60 @@ export default function App() {
     }
   }
 
+  if (!store.ready) {
+    return (
+      <div className="splash">
+        <div className="wordmark">CreateForge</div>
+        <div className="caption">Loading…</div>
+      </div>
+    );
+  }
+
+  if (!store.user && (authRoute || !guest)) {
+    return (
+      <Welcome
+        mode={path === '/signup' ? 'signup' : 'login'}
+        onGuest={() => {
+          setGuest(true);
+          try {
+            sessionStorage.setItem('cf_guest', '1');
+          } catch {
+            /* ignore */
+          }
+          if (authRoute) window.history.replaceState(null, '', '/');
+        }}
+      />
+    );
+  }
+
   return (
     <>
-      <div className="screen" key={`${screen}`}>
+      <div className="screen" key={`${screen}-${studioId ?? ''}`}>
         {screen === 'discover' && (
           <Discover
             onPlay={openPlay}
             onOpenCreator={setCreatorId}
             onGoMarket={goMarket}
-            onGoProfile={() => setScreen('profile')}
+            onGoProfile={() => setScreen(store.user ? 'profile' : 'discover')}
+            onGoUpload={() => navigate('studio')}
           />
         )}
         {screen === 'studio' && (
           <Studio
-            key={studioId ?? 'picker'}
             projectId={studioId}
             onOpenProject={setStudioId}
-            onPlay={openPlay}
-            onGoMarket={() => goMarket('All')}
+            onView={openPlay}
+            onGoProjects={() => setScreen('projects')}
           />
         )}
         {screen === 'market' && (
           <Marketplace
-            key={`${marketCategory}-${pendingDetail ?? ''}`}
             initialCategory={marketCategory}
             initialDetail={pendingDetail}
             onPlay={openPlay}
           />
         )}
-        {screen === 'projects' && <Projects onEdit={openEdit} onPlay={openPlay} />}
+        {screen === 'projects' && <Projects onEdit={openEdit} onPlay={openPlay} onNew={() => navigate('studio')} />}
         {screen === 'profile' && <Profile onPlay={openPlay} onEdit={openEdit} />}
       </div>
 
@@ -91,9 +149,13 @@ export default function App() {
             onClose={() => setCreatorId(null)}
             onOpen={(id) => {
               setCreatorId(null);
-              setPendingDetail(id);
-              setMarketCategory('All');
-              setScreen('market');
+              if (store.creations.some((c) => c.id === id)) {
+                openPlay(id);
+              } else {
+                setPendingDetail(id);
+                setMarketCategory('All');
+                setScreen('market');
+              }
             }}
             onPlay={(id) => {
               setCreatorId(null);
