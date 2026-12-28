@@ -309,7 +309,7 @@ export function Profile({ onPlay, onEdit }: Props) {
               <Icon name="close" size={19} />
             </button>
           </div>
-          <div className="label" style={{ margin: '2px 4px 8px' }}>Appearance</div>
+          <div className="label" style={{ margin: '2px 14px 8px' }}>Appearance</div>
           <div className="list" style={{ marginBottom: 14 }}>
             <div className="list-row">
               <span className="ico"><Icon name={store.theme === 'dark' ? 'moon' : 'sun'} size={18} /></span>
@@ -317,7 +317,7 @@ export function Profile({ onPlay, onEdit }: Props) {
               <Toggle on={store.theme === 'dark'} onChange={store.toggleTheme} label="Dark mode" />
             </div>
           </div>
-          <div className="label" style={{ margin: '2px 4px 8px' }}>Account</div>
+          <div className="label" style={{ margin: '2px 14px 8px' }}>Account</div>
           <div className="list" style={{ marginBottom: 14 }}>
             <div className="list-row">
               <span className="ico"><Icon name="user" size={18} /></span>
