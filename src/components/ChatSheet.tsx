@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../lib/api';
-import { useStore } from '../lib/store';
 import { useToast } from '../lib/toast';
 import { Icon } from './Icons';
 import { Sheet } from './Sheet';
@@ -29,13 +28,9 @@ interface ConvInfo {
 interface Props {
   conversationId: string;
   onClose: () => void;
-  onMarkPaid?: (orderId: string) => void;
-  orderId?: string | null;
-  isSeller?: boolean;
 }
 
-export function ChatSheet({ conversationId, onClose, orderId, isSeller }: Props) {
-  const store = useStore();
+export function ChatSheet({ conversationId, onClose }: Props) {
   const { toast } = useToast();
   const [conv, setConv] = useState<ConvInfo | null>(null);
   const [msgs, setMsgs] = useState<Msg[]>([]);
@@ -87,16 +82,6 @@ export function ChatSheet({ conversationId, onClose, orderId, isSeller }: Props)
     }
   }
 
-  async function markPaid() {
-    if (!orderId) return;
-    try {
-      await api(`/api/orders/${orderId}/mark-paid`, { method: 'POST' });
-      toast('Marked as paid. Buyer can now open the work.');
-      await store.refresh();
-    } catch (e) {
-      toast(e instanceof Error ? e.message : 'Could not mark paid.');
-    }
-  }
 
   return (
     <Sheet onClose={onClose}>
@@ -175,11 +160,6 @@ export function ChatSheet({ conversationId, onClose, orderId, isSeller }: Props)
         </button>
       </div>
 
-      {isSeller && orderId && (
-        <button className="btn primary block" style={{ marginTop: 10 }} onClick={markPaid}>
-          Mark as paid · unlock work for buyer
-        </button>
-      )}
       <p className="caption center" style={{ marginTop: 8, color: 'var(--faint)' }}>
         Payments happen outside the app. The seller marks the order paid once received.
       </p>

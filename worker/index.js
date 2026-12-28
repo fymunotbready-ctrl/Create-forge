@@ -1049,9 +1049,12 @@ async function handleApi(request, env, url) {
 
   if (method === 'GET' && path === '/api/conversations') {
     const rows = await env.DB.prepare(
-      `SELECT c.id, c.work_id, c.buyer_id, c.seller_id, c.last_message, c.last_at, c.created_at, c.updated_at,
+      `SELECT c.id, c.work_id, c.buyer_id, c.seller_id, c.last_message, c.last_at, c.created_at,
         (SELECT w.title FROM creations w WHERE w.id = c.work_id) AS work_title,
-        (SELECT w.price_cents FROM creations w WHERE w.id = c.work_id) AS work_price
+        (SELECT w.price_cents FROM creations w WHERE w.id = c.work_id) AS work_price,
+        (SELECT o.id FROM orders o WHERE o.work_id = c.work_id AND o.buyer_id = c.buyer_id ORDER BY o.created_at DESC LIMIT 1) AS order_id,
+        (SELECT o.status FROM orders o WHERE o.work_id = c.work_id AND o.buyer_id = c.buyer_id ORDER BY o.created_at DESC LIMIT 1) AS order_status,
+        (SELECT o.amount_cents FROM orders o WHERE o.work_id = c.work_id AND o.buyer_id = c.buyer_id ORDER BY o.created_at DESC LIMIT 1) AS order_amount
        FROM conversations c
        WHERE c.buyer_id = ? OR c.seller_id = ?
        ORDER BY (CASE WHEN c.last_at > 0 THEN c.last_at ELSE c.created_at END) DESC
@@ -1060,7 +1063,7 @@ async function handleApi(request, env, url) {
     const list = [];
     for (const r of rows.results || []) {
       const otherId = r.buyer_id === user.sub ? r.seller_id : r.buyer_id;
-      const other = await env.DB.prepare(`SELECT user_id, name, color FROM profiles WHERE user_id = ?`).bind(otherId).first();
+      const other = await env.DB.prepare(`SELECT name, color FROM profiles WHERE user_id = ?`).bind(otherId).first();
       list.push({
         id: r.id,
         workId: r.work_id,
@@ -1073,8 +1076,10 @@ async function handleApi(request, env, url) {
         otherColor: other?.color || '#8E8E93',
         lastMessage: r.last_message || '',
         lastAt: r.last_at || r.created_at,
-        createdAt: r.created_at,
         isBuyer: r.buyer_id === user.sub,
+        orderId: r.order_id || null,
+        orderStatus: r.order_status || null,
+        orderAmount: r.order_amount || 0,
       });
     }
     return json({ conversations: list });

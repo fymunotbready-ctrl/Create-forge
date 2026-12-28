@@ -27,8 +27,6 @@ export function Marketplace({ initialCategory, initialDetail, onPlay }: Props) {
   const [reportId, setReportId] = useState<string | null>(null);
   const [buyingId, setBuyingId] = useState<string | null>(null);
   const [chatConvId, setChatConvId] = useState<string | null>(null);
-  const [chatOrderId, setChatOrderId] = useState<string | null>(null);
-  const [chatIsSeller, setChatIsSeller] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
 
   const results = useMemo(() => {
@@ -54,8 +52,6 @@ export function Marketplace({ initialCategory, initialDetail, onPlay }: Props) {
       });
       if (!r.conversation?.id) throw new Error('Could not open chat.');
       setChatConvId(r.conversation.id);
-      setChatOrderId(null);
-      setChatIsSeller(false);
     } catch (e) {
       toast(e instanceof Error ? e.message : 'Could not open chat. Try again.');
     }
@@ -75,8 +71,6 @@ export function Marketplace({ initialCategory, initialDetail, onPlay }: Props) {
       });
       if (!r.conversationId) throw new Error('Could not start order.');
       setChatConvId(r.conversationId);
-      setChatOrderId(r.order?.id || null);
-      setChatIsSeller(false);
       toast('Order started. Chat with the seller to arrange payment.');
     } catch (e) {
       toast(e instanceof Error ? e.message : 'Could not start order. Try again.');
@@ -368,11 +362,8 @@ export function Marketplace({ initialCategory, initialDetail, onPlay }: Props) {
       {chatConvId && (
         <ChatSheet
           conversationId={chatConvId}
-          orderId={chatOrderId}
-          isSeller={chatIsSeller}
           onClose={() => {
             setChatConvId(null);
-            setChatOrderId(null);
           }}
         />
       )}

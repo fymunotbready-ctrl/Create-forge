@@ -78,10 +78,7 @@ export function Profile({ onPlay, onEdit }: Props) {
   const [payStatus, setPayStatus] = useState<PayStatus | null>(null);
   const [payBusy, setPayBusy] = useState(false);
   const [conversations, setConversations] = useState<any[]>([]);
-  const [orders, setOrders] = useState<any[]>([]);
   const [chatConvId, setChatConvId] = useState<string | null>(null);
-  const [chatOrderId, setChatOrderId] = useState<string | null>(null);
-  const [chatIsSeller, setChatIsSeller] = useState(false);
 
 
   // Refresh Stripe payout status each time Settings opens.
@@ -101,15 +98,12 @@ export function Profile({ onPlay, onEdit }: Props) {
   useEffect(() => {
     if (!store.user) return;
     let alive = true;
-    Promise.all([
-      api<{ conversations: any[] }>('/api/conversations').catch(() => ({ conversations: [] })),
-      api<{ orders: any[] }>('/api/orders').catch(() => ({ orders: [] })),
-    ])
-      .then(([c, o]) => {
+    api<{ conversations: any[] }>('/api/conversations')
+      .then((c) => {
         if (!alive) return;
         setConversations(c.conversations || []);
-        setOrders(o.orders || []);
       })
+      .catch(() => {})
       .finally(() => {});
     return () => {
       alive = false;
@@ -307,58 +301,31 @@ export function Profile({ onPlay, onEdit }: Props) {
           ) : (
             <div className="stack-sm">
               {conversations.map((c) => (
-                <button
-                  key={c.id}
-                  className="feed-card"
-                  style={{ padding: 10, width: '100%', textAlign: 'left' }}
-                  onClick={() => {
-                    setChatConvId(c.id);
-                    const o = orders.find((x) => x.workId === c.workId && x.buyerId === (c.isBuyer ? store.user?.sub : c.buyerId) && x.sellerId === (c.isBuyer ? c.sellerId : store.user?.sub));
-                    setChatOrderId(o?.id || null);
-                    setChatIsSeller(!c.isBuyer);
-                  }}
-                >
-                  <span className="avatar sm" style={{ background: avatarBg(c.otherColor), width: 40, height: 40, flex: 'none' }}>
-                    {initials(c.otherName)}
-                  </span>
-                  <span className="feed-body" style={{ minWidth: 0 }}>
-                    <strong>{c.otherName}</strong>
-                    <span className="caption" style={{ display: 'block' }}>{c.workTitle}</span>
-                    <span className="caption" style={{ display: 'block', color: 'var(--faint)' }}>{c.lastMessage || 'No messages yet'}</span>
-                  </span>
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-
-        <div className="section">
-          <div className="section-head">
-            <h2 className="h2">Orders</h2>
-            <span className="caption">{orders.length}</span>
-          </div>
-          {orders.length === 0 ? (
-            <p className="caption" style={{ color: 'var(--faint)' }}>No orders yet.</p>
-          ) : (
-            <div className="stack-sm">
-              {orders.map((o) => (
-                <div key={o.id} className="feed-card" style={{ padding: 10 }}>
-                  <span className="feed-body" style={{ minWidth: 0 }}>
-                    <strong>{o.workTitle}</strong>
-                    <span className="caption" style={{ display: 'block' }}>
-                      {o.isBuyer ? 'You bought' : 'You sold'} · {usd(o.amountCents)} · {o.status}
+                <div key={c.id} className="feed-card" style={{ padding: 10 }}>
+                  <button
+                    onClick={() => {
+                      setChatConvId(c.id);
+                    }}
+                    style={{ display: 'flex', alignItems: 'center', gap: 12, flex: 1, minWidth: 0, background: 'none', border: 0, padding: 0, textAlign: 'left', color: 'inherit' }}
+                  >
+                    <span className="avatar sm" style={{ background: avatarBg(c.otherColor), width: 40, height: 40, flex: 'none' }}>
+                      {initials(c.otherName)}
                     </span>
-                    <span className="caption" style={{ display: 'block', color: 'var(--faint)' }}>With {o.otherName}</span>
-                  </span>
-                  {o.isBuyer === false && o.status === 'pending' && (
+                    <span className="feed-body" style={{ minWidth: 0 }}>
+                      <strong>{c.otherName}</strong>
+                      <span className="caption" style={{ display: 'block' }}>{c.workTitle}{c.orderStatus ? ` · ${c.orderStatus}` : ''}</span>
+                      <span className="caption" style={{ display: 'block', color: 'var(--faint)' }}>{c.lastMessage || 'No messages yet'}</span>
+                    </span>
+                  </button>
+                  {!c.isBuyer && c.orderId && c.orderStatus === 'pending' && (
                     <button
                       className="btn primary sm"
                       onClick={async () => {
                         try {
-                          await api(`/api/orders/${o.id}/mark-paid`, { method: 'POST' });
+                          await api(`/api/orders/${c.orderId}/mark-paid`, { method: 'POST' });
                           toast('Marked as paid.');
-                          const r = await api<{ orders: any[] }>('/api/orders');
-                          setOrders(r.orders || []);
+                          const r = await api<{ conversations: any[] }>('/api/conversations');
+                          setConversations(r.conversations || []);
                           await store.refresh();
                         } catch (e) {
                           toast(e instanceof Error ? e.message : 'Could not mark paid.');
@@ -551,11 +518,8 @@ export function Profile({ onPlay, onEdit }: Props) {
       {chatConvId && (
         <ChatSheet
           conversationId={chatConvId}
-          orderId={chatOrderId}
-          isSeller={chatIsSeller}
           onClose={() => {
             setChatConvId(null);
-            setChatOrderId(null);
           }}
         />
       )}
