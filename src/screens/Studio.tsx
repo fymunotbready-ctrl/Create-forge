@@ -55,6 +55,7 @@ export function Studio({ projectId, onOpenProject, onView, onGoProjects }: Props
   const [category, setCategory] = useState('Art');
   const [status, setStatus] = useState<'draft' | 'published'>('draft');
   const [pledge, setPledge] = useState(false);
+  const [price, setPrice] = useState('');
   const [file, setFile] = useState<File | null>(null);
   const [cover, setCover] = useState<File | null>(null);
   const [coverPreview, setCoverPreview] = useState('');
@@ -70,6 +71,7 @@ export function Studio({ projectId, onOpenProject, onView, onGoProjects }: Props
       setTitle(editing.title);
       setTagline(editing.tagline);
       setCategory(editing.category);
+      setPrice(editing.priceCents > 0 ? String(editing.priceCents / 100) : '');
       setStatus(editing.status);
       setCoverPreview(editing.cover);
       setPledge(editing.status === 'published');
@@ -80,6 +82,7 @@ export function Studio({ projectId, onOpenProject, onView, onGoProjects }: Props
       setTitle('');
       setTagline('');
       setCategory('Art');
+      setPrice('');
       setStatus('draft');
       setCoverPreview('');
       setPledge(false);
@@ -165,6 +168,7 @@ export function Studio({ projectId, onOpenProject, onView, onGoProjects }: Props
     form.append('tagline', tagline.trim());
     form.append('category', category);
     form.append('status', nextStatus);
+    form.append('price', price.trim());
     if (pledge) form.append('pledge', '1');
     if (file) form.append('file', file);
     if (cover) form.append('cover', cover);
@@ -315,6 +319,24 @@ export function Studio({ projectId, onOpenProject, onView, onGoProjects }: Props
           ))}
         </div>
       </div>
+
+      <label className="field">
+        <span>Price in US dollars (optional)</span>
+        <input
+          className="input"
+          value={price}
+          onChange={(e) => setPrice(e.target.value)}
+          inputMode="decimal"
+          maxLength={8}
+          placeholder="Leave empty for free"
+          disabled={busy}
+        />
+      </label>
+      <p className="caption" style={{ marginTop: -8, marginBottom: 14 }}>
+        {price.trim() && price.trim() !== '0'
+          ? 'Buyers pay this once through Stripe to open and download the work. Set up payouts in Profile → Settings first.'
+          : 'Free work opens for everyone. Add a price from $1 to sell the work.'}
+      </p>
 
       <button
         type="button"

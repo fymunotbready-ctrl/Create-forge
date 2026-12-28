@@ -34,7 +34,16 @@ class R2 {
 }
 
 const ORIGIN = process.env.APP_ORIGIN || 'https://pv-02678e8ea2ba-a37l-354bef0a-edf7-4c76-840f-62af28475583.freebuff.site';
-const env = { DB: new D1b(), FILES: new R2(), APP_ORIGIN: ORIGIN, ASSETS: { fetch: async () => new Response('asset') } };
+const env = {
+  DB: new D1b(),
+  FILES: new R2(),
+  APP_ORIGIN: ORIGIN,
+  ASSETS: { fetch: async () => new Response('asset') },
+  STRIPE_SECRET_KEY: process.env.STRIPE_SECRET_KEY,
+  STRIPE_WEBHOOK_SECRET: process.env.STRIPE_WEBHOOK_SECRET,
+  STRIPE_API_BASE: process.env.STRIPE_API_BASE,
+  PLATFORM_FEE_BPS: process.env.PLATFORM_FEE_BPS,
+};
 
 const vite = await createViteServer({ server: { middlewareMode: true }, appType: 'spa' });
 
@@ -45,7 +54,9 @@ const server = createHttpServer(async (req, res) => {
       const chunks = [];
       for await (const c of req) chunks.push(c);
       const buf = Buffer.concat(chunks);
-      const webReq = new Request(url, {
+      // Use the public preview origin for the request URL, like a real deployment.
+      const webUrl = new URL(`${url.pathname}${url.search}`, ORIGIN);
+      const webReq = new Request(webUrl, {
         method: req.method,
         headers: req.headers,
         body: buf.length && req.method !== 'GET' && req.method !== 'HEAD' ? buf : undefined,

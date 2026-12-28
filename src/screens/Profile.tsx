@@ -1,7 +1,7 @@
-import { useMemo, useState, type CSSProperties } from 'react';
+import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { KIND_LABEL, coverFor } from '../types';
 import { ACCENTS } from '../lib/accents';
-import { avatarBg, compact, initials } from '../lib/format';
+import { avatarBg, compact, initials, usd } from '../lib/format';
 import { api, signOutEverywhere } from '../lib/api';
 import { useStore } from '../lib/store';
 import { useToast } from '../lib/toast';
@@ -48,6 +48,17 @@ function Toggle({ on, onChange, label }: { on: boolean; onChange: () => void; la
   );
 }
 
+interface PayStatus {
+  configured: boolean;
+  connected: boolean;
+  chargesEnabled: boolean;
+  payoutsEnabled: boolean;
+  sales: number;
+  earnedCents: number;
+  feeBps: number;
+  error: string | null;
+}
+
 export function Profile({ onPlay, onEdit }: Props) {
   const store = useStore();
   const { toast } = useToast();
@@ -62,6 +73,22 @@ export function Profile({ onPlay, onEdit }: Props) {
   const [draftBio, setDraftBio] = useState('');
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const [payStatus, setPayStatus] = useState<PayStatus | null>(null);
+  const [payBusy, setPayBusy] = useState(false);
+
+  // Refresh Stripe payout status each time Settings opens.
+  useEffect(() => {
+    if (sheet !== 'settings' || !store.user) return;
+    let alive = true;
+    setPayStatus(null);
+    setPayBusy(false);
+    api<PayStatus>('/api/payments/status')
+      .then((s) => alive && setPayStatus(s))
+      .catch(() => alive && setPayStatus(null));
+    return () => {
+      alive = false;
+    };
+  }, [sheet, store.user]);
 
   const me = store.profile;
   const mine = useMemo(
@@ -102,6 +129,19 @@ export function Profile({ onPlay, onEdit }: Props) {
     setDraftBio(me?.bio ?? '');
     setErr(null);
     setSheet('edit');
+  }
+
+  async function startPayouts() {
+    if (payBusy) return;
+    setPayBusy(true);
+    try {
+      const r = await api<{ url: string }>('/api/payments/connect', { method: 'POST' });
+      if (!r.url) throw new Error('Could not open Stripe setup.');
+      window.location.href = r.url;
+    } catch (e) {
+      toast(e instanceof Error ? e.message : 'Could not open Stripe setup.');
+      setPayBusy(false);
+    }
   }
 
   async function saveProfile() {
@@ -211,6 +251,7 @@ export function Profile({ onPlay, onEdit }: Props) {
                       <span className="meta-line" style={{ marginTop: 4 }}>
                         <span>{compact(c.likes)} likes</span>
                         <span>· {compact(c.views)} views</span>
+                        <span>· {c.priceCents > 0 ? usd(c.priceCents) : 'Free'}</span>
                       </span>
                     </span>
                   </button>
@@ -298,6 +339,30 @@ export function Profile({ onPlay, onEdit }: Props) {
                   />
                 );
               })}
+            </div>
+          </div>
+          <div className="list" style={{ marginBottom: 14 }}>
+            <div className="list-row">
+              <span className="ico"><Icon name="dollar" size={18} /></span>
+              <span className="grow">
+                Payouts
+                <small>
+                  {!payStatus
+                    ? 'Checking Stripe…'
+                    : !payStatus.configured
+                      ? 'Payments are not switched on yet'
+                      : payStatus.payoutsEnabled
+                        ? `Stripe ready · ${usd(payStatus.earnedCents)} earned · ${payStatus.sales} ${payStatus.sales === 1 ? 'sale' : 'sales'}`
+                        : payStatus.connected
+                          ? 'Finish Stripe setup to get paid'
+                          : `Set up Stripe to get paid · ${payStatus.feeBps / 100}% fee per sale`}
+                </small>
+              </span>
+              {payStatus?.configured && !payStatus.payoutsEnabled && (
+                <button className="btn primary sm" onClick={startPayouts} disabled={payBusy}>
+                  {payBusy ? 'Opening…' : payStatus.connected ? 'Continue' : 'Set up'}
+                </button>
+              )}
             </div>
           </div>
           <div className="list" style={{ marginBottom: 16 }}>

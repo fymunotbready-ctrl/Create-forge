@@ -1,7 +1,8 @@
 import { useMemo, useRef, useState } from 'react';
 import { useInfinite } from '../lib/useInfinite';
-import { CATEGORIES, KIND_LABEL, coverFor } from '../types';
-import { avatarBg, compact, initials } from '../lib/format';
+import { CATEGORIES, KIND_LABEL, coverFor, type Creation } from '../types';
+import { avatarBg, compact, initials, usd } from '../lib/format';
+import { api } from '../lib/api';
 import { useStore } from '../lib/store';
 import { useToast } from '../lib/toast';
 import { Icon } from '../components/Icons';
@@ -23,6 +24,7 @@ export function Marketplace({ initialCategory, initialDetail, onPlay }: Props) {
   const [detailId, setDetailId] = useState<string | null>(initialDetail ?? null);
   const [creatorId, setCreatorId] = useState<string | null>(null);
   const [reportId, setReportId] = useState<string | null>(null);
+  const [buyingId, setBuyingId] = useState<string | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
 
   const results = useMemo(() => {
@@ -34,6 +36,24 @@ export function Marketplace({ initialCategory, initialDetail, onPlay }: Props) {
 
   const detail = detailId ? store.creations.find((c) => c.id === detailId && c.status === 'published') ?? null : null;
   const isMine = !!detail && detail.authorId === store.user?.sub;
+  const bought = !!detail && store.purchased.includes(detail.id);
+
+  async function buy(work: Creation) {
+    if (!store.user) {
+      store.promptAuth('Buy this work', () => buy(work));
+      return;
+    }
+    if (buyingId) return;
+    setBuyingId(work.id);
+    try {
+      const r = await api<{ url: string }>('/api/payments/checkout', { method: 'POST', body: JSON.stringify({ workId: work.id }) });
+      if (!r.url) throw new Error('Could not start checkout.');
+      window.location.href = r.url;
+    } catch (e) {
+      toast(e instanceof Error ? e.message : 'Could not start checkout. Try again.');
+      setBuyingId(null);
+    }
+  }
 
   async function like(id: string) {
     if (!store.user) {
@@ -188,7 +208,7 @@ export function Marketplace({ initialCategory, initialDetail, onPlay }: Props) {
                         </span>
                         {c.authorId === store.user?.sub ? 'You' : c.authorName.split(' ')[0]}
                       </span>
-                      <span className="price">{KIND_LABEL[c.kind]}</span>
+                      <span className="price">{c.priceCents > 0 ? usd(c.priceCents) : KIND_LABEL[c.kind]}</span>
                     </div>
                   </div>
                 </div>
@@ -262,12 +282,26 @@ export function Marketplace({ initialCategory, initialDetail, onPlay }: Props) {
 
           <div className="detail-cta">
             <div style={{ flex: 1, minWidth: 0 }}>
-              <div className="h3">{KIND_LABEL[detail.kind]}</div>
-              <div className="caption">Free to open · made by a person</div>
+              <div className="h3">{detail.priceCents > 0 ? usd(detail.priceCents) : KIND_LABEL[detail.kind]}</div>
+              <div className="caption">
+                {detail.priceCents > 0
+                  ? bought
+                    ? 'Purchased · yours to open and download'
+                    : isMine
+                      ? 'Your price · buyers pay through Stripe'
+                      : 'One-time purchase · secure checkout by Stripe'
+                  : 'Free to open · made by a person'}
+              </div>
             </div>
-            <button className="btn primary sm" onClick={() => onPlay(detail.id)}>
-              <Icon name="play" size={15} /> Open
-            </button>
+            {detail.priceCents > 0 && !isMine && !bought ? (
+              <button className="btn primary sm" onClick={() => buy(detail)} disabled={buyingId === detail.id}>
+                <Icon name="dollar" size={15} /> {buyingId === detail.id ? 'Opening…' : `Buy · ${usd(detail.priceCents)}`}
+              </button>
+            ) : (
+              <button className="btn primary sm" onClick={() => onPlay(detail.id)}>
+                <Icon name="play" size={15} /> Open
+              </button>
+            )}
           </div>
 
           <div className="row" style={{ marginTop: 12, flexWrap: 'wrap' }}>

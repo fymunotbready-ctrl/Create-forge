@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ScreenName } from './types';
 import { useStore } from './lib/store';
+import { api } from './lib/api';
+import { useToast } from './lib/toast';
 import { BottomNav } from './components/BottomNav';
 import { Player } from './components/Player';
 import { Sheet } from './components/Sheet';
@@ -15,6 +17,7 @@ import { AuthSheet } from './components/AuthSheet';
 
 export default function App() {
   const store = useStore();
+  const { toast } = useToast();
   const path = window.location.pathname.replace(/\/+$/, '');
   const authRoute = path === '/login' || path === '/signup';
   const [guest, setGuest] = useState(() => {
@@ -56,6 +59,37 @@ export default function App() {
   useEffect(() => {
     if (authRoute && store.user) window.history.replaceState(null, '', '/');
   }, [authRoute, store.user]);
+
+  // Back from Stripe: confirm a checkout, or note that payouts setup was saved.
+  useEffect(() => {
+    if (!store.ready) return;
+    const q = new URLSearchParams(window.location.search);
+    if (q.has('payouts')) {
+      toast(q.get('payouts') === 'done' ? 'Stripe setup saved. Check Payouts in Settings.' : 'Finish Stripe setup from Settings.');
+      window.history.replaceState(null, '', '/');
+      return;
+    }
+    if (q.get('checkout') === 'cancel') {
+      toast('Checkout cancelled. You were not charged.');
+      const work = q.get('work');
+      window.history.replaceState(null, '', work ? `/?work=${encodeURIComponent(work)}` : '/');
+      return;
+    }
+    const sessionId = q.get('session_id');
+    if (q.get('checkout') !== 'success' || !sessionId || !store.user) return;
+    const workId = q.get('work');
+    api<{ paid: boolean }>(`/api/payments/confirm?session_id=${encodeURIComponent(sessionId)}`)
+      .then(async (r) => {
+        await store.refresh();
+        toast(r.paid ? 'Payment complete. Enjoy your work!' : 'Payment is still processing. It will unlock soon.');
+      })
+      .catch(() => toast('Could not confirm the payment yet. Refresh in a moment.'))
+      .finally(() => {
+        window.history.replaceState(null, '', workId ? `/?work=${encodeURIComponent(workId)}` : '/');
+      });
+    // Run once when the app is ready and the buyer is back from Stripe.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [store.ready, store.user?.sub]);
 
   const openPlay = useCallback(
     (id: string) => {

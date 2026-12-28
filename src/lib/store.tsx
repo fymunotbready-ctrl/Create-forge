@@ -13,6 +13,8 @@ export interface StoreValue {
   creations: Creation[];
   liked: string[];
   following: string[];
+  /** ids of paid works the signed-in user bought */
+  purchased: string[];
   ready: boolean;
   loading: boolean;
   error: string | null;
@@ -38,6 +40,7 @@ interface MeResponse {
   works: Creation[];
   liked: string[];
   following: string[];
+  purchased?: string[];
 }
 
 const StoreContext = createContext<StoreValue | null>(null);
@@ -60,6 +63,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [works, setWorks] = useState<Creation[]>([]);
   const [liked, setLiked] = useState<string[]>([]);
   const [following, setFollowing] = useState<string[]>([]);
+  const [purchased, setPurchased] = useState<string[]>([]);
   const [ready, setReady] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -97,11 +101,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         setProfile(me.profile);
         setLiked(me.liked);
         setFollowing(me.following);
+        setPurchased(me.purchased || []);
         me.works.forEach((w) => map.set(w.id, w));
       } else {
         setProfile(null);
         setLiked([]);
         setFollowing([]);
+        setPurchased([]);
       }
       setWorks([...map.values()].sort((a, b) => b.updatedAt - a.updatedAt));
       setError(null);
@@ -224,6 +230,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       creations: works,
       liked,
       following,
+      purchased,
       ready,
       loading,
       error,
@@ -241,7 +248,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       signIn,
       signUp,
     }),
-    [theme, accent, user, profile, works, liked, following, ready, loading, error, refresh, toggleLike, toggleFollow, addView, updateProfile, submitReport, authGate, promptAuth, closeAuthGate, signIn, signUp],
+    [theme, accent, user, profile, works, liked, following, purchased, ready, loading, error, refresh, toggleLike, toggleFollow, addView, updateProfile, submitReport, authGate, promptAuth, closeAuthGate, signIn, signUp],
   );
 
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;

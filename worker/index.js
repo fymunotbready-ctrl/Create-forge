@@ -7,6 +7,9 @@ const MAX_COVER = 8 * 1024 * 1024;
 const MAX_FILE = 40 * 1024 * 1024;
 const ID_RE = /^[a-z0-9_]{6,40}$/;
 const SESSION_DAYS = 30;
+const MIN_PRICE_CENTS = 100;
+const MAX_PRICE_CENTS = 100000;
+const DEFAULT_FEE_BPS = 1000;
 
 const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS profiles (
@@ -71,17 +74,50 @@ const SCHEMA = [
     count INTEGER NOT NULL DEFAULT 0,
     window_start INTEGER NOT NULL
   )`,
+  `CREATE TABLE IF NOT EXISTS purchases (
+    id TEXT PRIMARY KEY,
+    work_id TEXT NOT NULL,
+    buyer_id TEXT NOT NULL,
+    seller_id TEXT NOT NULL,
+    amount_cents INTEGER NOT NULL,
+    fee_cents INTEGER NOT NULL DEFAULT 0,
+    currency TEXT NOT NULL DEFAULT 'usd',
+    stripe_session_id TEXT NOT NULL UNIQUE,
+    status TEXT NOT NULL DEFAULT 'pending',
+    created_at INTEGER NOT NULL,
+    paid_at INTEGER
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_purchases_buyer ON purchases(buyer_id, status)`,
+  `CREATE INDEX IF NOT EXISTS idx_purchases_seller ON purchases(seller_id, status)`,
 ];
 
-let schemaPromise = null;
+// Columns added after launch. SQLite has no ADD COLUMN IF NOT EXISTS, so check first.
+const COLUMN_MIGRATIONS = [
+  ['creations', 'price_cents', `ALTER TABLE creations ADD COLUMN price_cents INTEGER NOT NULL DEFAULT 0`],
+  ['profiles', 'stripe_account_id', `ALTER TABLE profiles ADD COLUMN stripe_account_id TEXT`],
+  ['profiles', 'stripe_charges_enabled', `ALTER TABLE profiles ADD COLUMN stripe_charges_enabled INTEGER NOT NULL DEFAULT 0`],
+  ['profiles', 'stripe_payouts_enabled', `ALTER TABLE profiles ADD COLUMN stripe_payouts_enabled INTEGER NOT NULL DEFAULT 0`],
+];
+
+const schemaPromises = new WeakMap();
 function ensureSchema(env) {
-  if (!schemaPromise) {
-    schemaPromise = env.DB.batch(SCHEMA.map((sql) => env.DB.prepare(sql))).catch((err) => {
-      schemaPromise = null;
+  let promise = schemaPromises.get(env);
+  if (!promise) {
+    promise = (async () => {
+      await env.DB.batch(SCHEMA.map((sql) => env.DB.prepare(sql)));
+      for (const [table, column, sql] of COLUMN_MIGRATIONS) {
+        const info = await env.DB.prepare(`PRAGMA table_info(${table})`).all();
+        if (!(info.results || []).some((c) => c.name === column)) {
+          await env.DB.prepare(sql).run();
+        }
+      }
+    })().catch((err) => {
+      schemaPromises.delete(env);
       throw err;
     });
+    schemaPromises.set(env, promise);
   }
-  return schemaPromise;
+  return promise;
 }
 
 const json = (data, status = 200, extraHeaders = {}) => {
@@ -106,6 +142,7 @@ function toWork(row) {
     fileName: row.file_name || '',
     fileType: row.file_type || '',
     fileSize: row.file_size || 0,
+    priceCents: row.price_cents || 0,
     authorId: row.author_id,
     authorName: row.author_name,
     authorColor: row.author_color,
@@ -322,6 +359,27 @@ async function handleUpload(request, env, user, existing) {
   let category = String(form.get('category') || 'Other');
   if (!CATEGORIES.includes(category)) category = 'Other';
 
+  // Price is optional. Empty or 0 means free. Paid work needs Stripe keys on the server.
+  const oldPrice = existing ? existing.price_cents || 0 : 0;
+  let priceCents = oldPrice;
+  const priceRaw = form.get('price');
+  if (priceRaw !== null && priceRaw !== undefined) {
+    const text = String(priceRaw).trim();
+    if (text === '' || text === '0' || /^0(\.0{1,2})?$/.test(text) || /^free$/i.test(text)) {
+      priceCents = 0;
+    } else {
+      if (!/^\d{1,5}(\.\d{1,2})?$/.test(text)) {
+        return bad('Enter the price in US dollars, like 12 or 12.50. Leave it empty for free.');
+      }
+      priceCents = Math.round(parseFloat(text) * 100);
+      if (priceCents < MIN_PRICE_CENTS) return bad('The lowest paid price is $1. Leave it empty for free.');
+      if (priceCents > MAX_PRICE_CENTS) return bad('The highest price is $1,000.');
+    }
+  }
+  if (priceCents > 0 && priceCents !== oldPrice && !stripeConfigured(env)) {
+    return bad('Paid work is not switched on yet. Stripe keys are missing on the server.', 503);
+  }
+
   if (title.length < 2) return bad('Add a title (2 to 80 characters).');
   if (status === 'published' && !pledge) return bad('Please confirm the work is human-made before you publish.');
 
@@ -382,16 +440,16 @@ async function handleUpload(request, env, user, existing) {
 
   if (existing) {
     await env.DB.prepare(
-      `UPDATE creations SET title = ?, tagline = ?, category = ?, kind = ?, cover_key = ?, file_key = ?, file_name = ?, file_type = ?, file_size = ?, status = ?, pledge = ?, updated_at = ? WHERE id = ? AND author_id = ?`,
+      `UPDATE creations SET title = ?, tagline = ?, category = ?, kind = ?, cover_key = ?, file_key = ?, file_name = ?, file_type = ?, file_size = ?, price_cents = ?, status = ?, pledge = ?, updated_at = ? WHERE id = ? AND author_id = ?`,
     )
-      .bind(title, tagline, category, kind, coverKey, fileKey, fileName, fileType, fileSize, status, pledge || existing.pledge || '', now, id, user.sub)
+      .bind(title, tagline, category, kind, coverKey, fileKey, fileName, fileType, fileSize, priceCents, status, pledge || existing.pledge || '', now, id, user.sub)
       .run();
   } else {
     await env.DB.prepare(
-      `INSERT INTO creations (id, author_id, title, tagline, category, kind, cover_key, file_key, file_name, file_type, file_size, status, pledge, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO creations (id, author_id, title, tagline, category, kind, cover_key, file_key, file_name, file_type, file_size, price_cents, status, pledge, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
-      .bind(id, user.sub, title, tagline, category, kind, coverKey, fileKey, fileName, fileType, fileSize, status, pledge, now, now)
+      .bind(id, user.sub, title, tagline, category, kind, coverKey, fileKey, fileName, fileType, fileSize, priceCents, status, pledge, now, now)
       .run();
   }
 
@@ -400,10 +458,17 @@ async function handleUpload(request, env, user, existing) {
 }
 
 async function serveFile(request, env, user, id, which) {
-  const row = await env.DB.prepare(`SELECT id, author_id, status, kind, cover_key, file_key, file_name, file_type, updated_at FROM creations WHERE id = ?`).bind(id).first();
+  const row = await env.DB.prepare(`SELECT id, author_id, status, kind, cover_key, file_key, file_name, file_type, price_cents, updated_at FROM creations WHERE id = ?`).bind(id).first();
   if (!row) return bad('Not found', 404);
   if (row.status !== 'published') {
     if (!user || user.sub !== row.author_id) return bad('Not found', 404);
+  }
+  // Paid work: the cover stays public, the file opens only for the owner or a buyer.
+  if (which === 'content' && (row.price_cents || 0) > 0 && (!user || user.sub !== row.author_id)) {
+    const bought = user
+      ? await env.DB.prepare(`SELECT 1 FROM purchases WHERE work_id = ? AND buyer_id = ? AND status = 'paid'`).bind(id, user.sub).first()
+      : null;
+    if (!bought) return json({ error: 'Buy this work to open it.' }, 402);
   }
   const key = which === 'cover' ? row.cover_key : row.file_key;
   if (!key) return bad('Not found', 404);
@@ -433,10 +498,140 @@ async function serveFile(request, env, user, id, which) {
   return new Response(obj.body, { status: 200, headers });
 }
 
+// ---- Stripe (payments + Connect payouts) ----
+
+function stripeKey(env) {
+  return String((env && env.STRIPE_SECRET_KEY) || '').trim();
+}
+
+function stripeConfigured(env) {
+  return Boolean(stripeKey(env));
+}
+
+function stripeWebhookSecret(env) {
+  return String((env && env.STRIPE_WEBHOOK_SECRET) || '').trim();
+}
+
+function platformFeeBps(env) {
+  const raw = env && env.PLATFORM_FEE_BPS;
+  const n = raw === undefined || raw === null || raw === '' ? NaN : Number.parseInt(String(raw), 10);
+  return Number.isFinite(n) && n >= 0 && n <= 5000 ? n : DEFAULT_FEE_BPS;
+}
+
+async function stripeRequest(env, method, path, params) {
+  const base = String((env && env.STRIPE_API_BASE) || 'https://api.stripe.com').replace(/\/+$/, '');
+  let target = `${base}/v1${path}`;
+  const init = { method, headers: { authorization: `Bearer ${stripeKey(env)}` } };
+  if (params && method === 'GET') {
+    const qs = new URLSearchParams();
+    for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== null) qs.append(k, String(v));
+    if ([...qs].length) target += `?${qs.toString()}`;
+  } else if (params) {
+    const body = new URLSearchParams();
+    for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== null) body.append(k, String(v));
+    init.body = body;
+  }
+  let res;
+  let data = {};
+  try {
+    res = await fetch(target, init);
+    data = await res.json().catch(() => ({}));
+  } catch {
+    throw new Error('Could not reach Stripe. Try again.');
+  }
+  if (!res.ok) {
+    const msg = (data && data.error && data.error.message) || 'Stripe request failed. Try again.';
+    const err = new Error(msg);
+    err.status = res.status;
+    throw err;
+  }
+  return data;
+}
+
+async function verifyStripeSignature(env, request, rawBody) {
+  const secret = stripeWebhookSecret(env);
+  if (!secret) return false;
+  const header = request.headers.get('stripe-signature') || '';
+  let timestamp = null;
+  const sigs = [];
+  for (const part of header.split(',')) {
+    const [k, v] = part.trim().split('=');
+    if (k === 't') timestamp = v;
+    else if (k === 'v1' && v) sigs.push(v);
+  }
+  const ts = Number(timestamp);
+  if (!Number.isFinite(ts) || sigs.length === 0) return false;
+  if (Math.abs(Math.floor(Date.now() / 1000) - ts) > 300) return false;
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey('raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const mac = new Uint8Array(await crypto.subtle.sign('HMAC', key, enc.encode(`${ts}.${rawBody}`)));
+  const expected = Array.from(mac, (b) => b.toString(16).padStart(2, '0')).join('');
+  return sigs.some((sig) => {
+    if (sig.length !== expected.length) return false;
+    let diff = 0;
+    for (let i = 0; i < expected.length; i++) diff |= sig.charCodeAt(i) ^ expected.charCodeAt(i);
+    return diff === 0;
+  });
+}
+
+async function markPurchasePaid(env, session) {
+  const sessionId = typeof session === 'string' ? session : session && session.id;
+  if (!sessionId) return null;
+  const row = await env.DB.prepare(`SELECT * FROM purchases WHERE stripe_session_id = ?`).bind(sessionId).first();
+  if (!row) return null;
+  let paid = session && typeof session === 'object' && session.payment_status ? session.payment_status === 'paid' : null;
+  if (paid === null) {
+    const fresh = await stripeRequest(env, 'GET', `/checkout/sessions/${encodeURIComponent(sessionId)}`);
+    paid = fresh.payment_status === 'paid';
+  }
+  if (paid && row.status !== 'paid') {
+    await env.DB.prepare(`UPDATE purchases SET status = 'paid', paid_at = ? WHERE id = ? AND status != 'paid'`).bind(Date.now(), row.id).run();
+  }
+  return row;
+}
+
+async function refreshStripeAccount(env, userId) {
+  const row = await env.DB.prepare(`SELECT stripe_account_id FROM profiles WHERE user_id = ?`).bind(userId).first();
+  if (!row || !row.stripe_account_id) return { accountId: null, charges: false, payouts: false };
+  const acct = await stripeRequest(env, 'GET', `/accounts/${encodeURIComponent(row.stripe_account_id)}`);
+  const charges = Boolean(acct.charges_enabled);
+  const payouts = Boolean(acct.payouts_enabled);
+  await env.DB.prepare(`UPDATE profiles SET stripe_charges_enabled = ?, stripe_payouts_enabled = ? WHERE user_id = ?`)
+    .bind(charges ? 1 : 0, payouts ? 1 : 0, userId)
+    .run();
+  return { accountId: row.stripe_account_id, charges, payouts };
+}
+
 async function handleApi(request, env, url) {
   await ensureSchema(env);
   const method = request.method.toUpperCase();
   const path = url.pathname;
+
+  // Stripe webhook: called by Stripe, not by the browser. Trust comes from the signature.
+  if (method === 'POST' && path === '/api/stripe/webhook') {
+    if (!stripeWebhookSecret(env)) return bad('Stripe webhook is not set up.', 503);
+    const raw = await request.text();
+    if (!(await verifyStripeSignature(env, request, raw))) return bad('Invalid signature.', 400);
+    let event = {};
+    try {
+      event = JSON.parse(raw);
+    } catch {
+      return bad('Bad request');
+    }
+    if (event.type === 'checkout.session.completed' || event.type === 'checkout.session.async_payment_succeeded') {
+      const session = event.data && event.data.object;
+      if (session && session.id) await markPurchasePaid(env, { id: session.id, payment_status: session.payment_status });
+    } else if (event.type === 'account.updated') {
+      const acct = event.data && event.data.object;
+      if (acct && acct.id) {
+        await env.DB.prepare(`UPDATE profiles SET stripe_charges_enabled = ?, stripe_payouts_enabled = ? WHERE stripe_account_id = ?`)
+          .bind(acct.charges_enabled ? 1 : 0, acct.payouts_enabled ? 1 : 0, acct.id)
+          .run();
+      }
+    }
+    return json({ received: true });
+  }
+
   const mutating = method !== 'GET' && method !== 'HEAD';
   if (mutating && !isSameOriginRequest(request, env)) {
     return bad('This request must come from the site.', 403);
@@ -559,7 +754,7 @@ async function handleApi(request, env, url) {
   if (path === '/api/me') {
     if (!user) return bad('Sign in required', 401);
     await ensureProfile(env, user);
-    const [profileRow, mine, likes, follows] = await env.DB.batch([
+    const [profileRow, mine, likes, follows, bought] = await env.DB.batch([
       env.DB.prepare(
         `SELECT p.user_id, p.name, p.bio, p.color,
           (SELECT COUNT(*) FROM follows f WHERE f.author_id = p.user_id) AS followers,
@@ -569,6 +764,7 @@ async function handleApi(request, env, url) {
       env.DB.prepare(`${WORK_SELECT} WHERE c.author_id = ? ORDER BY c.updated_at DESC`).bind(user.sub),
       env.DB.prepare(`SELECT creation_id FROM likes WHERE user_id = ?`).bind(user.sub),
       env.DB.prepare(`SELECT author_id FROM follows WHERE follower_id = ?`).bind(user.sub),
+      env.DB.prepare(`SELECT work_id FROM purchases WHERE buyer_id = ? AND status = 'paid'`).bind(user.sub),
     ]);
     return json({
       user: { sub: user.sub, name: user.name || '', email: user.email || '', picture: user.picture || '' },
@@ -576,10 +772,148 @@ async function handleApi(request, env, url) {
       works: (mine.results || []).map(toWork),
       liked: (likes.results || []).map((r) => r.creation_id),
       following: (follows.results || []).map((r) => r.author_id),
+      purchased: (bought.results || []).map((r) => r.work_id),
     });
   }
 
   if (!user) return bad('Sign in required', 401);
+
+  // ---- payments (Stripe Checkout + Connect payouts) ----
+
+  if (method === 'GET' && path === '/api/payments/status') {
+    const configured = stripeConfigured(env);
+    const row = await env.DB.prepare(`SELECT stripe_account_id FROM profiles WHERE user_id = ?`).bind(user.sub).first();
+    let accountId = row && row.stripe_account_id ? row.stripe_account_id : null;
+    let charges = false;
+    let payouts = false;
+    let stripeError = null;
+    if (configured && accountId) {
+      try {
+        const a = await refreshStripeAccount(env, user.sub);
+        charges = a.charges;
+        payouts = a.payouts;
+      } catch {
+        stripeError = 'Could not reach Stripe right now.';
+      }
+    }
+    const earned = await env.DB.prepare(`SELECT COUNT(*) AS n, COALESCE(SUM(amount_cents - fee_cents), 0) AS total FROM purchases WHERE seller_id = ? AND status = 'paid'`).bind(user.sub).first();
+    return json({
+      configured,
+      connected: Boolean(accountId),
+      chargesEnabled: charges,
+      payoutsEnabled: payouts,
+      sales: earned?.n || 0,
+      earnedCents: earned?.total || 0,
+      feeBps: platformFeeBps(env),
+      error: stripeError,
+    });
+  }
+
+  if (method === 'POST' && path === '/api/payments/connect') {
+    if (!stripeConfigured(env)) return bad('Payments are not switched on yet. The site owner needs to add Stripe keys.', 503);
+    await ensureProfile(env, user);
+    const row = await env.DB.prepare(`SELECT stripe_account_id FROM profiles WHERE user_id = ?`).bind(user.sub).first();
+    let accountId = row && row.stripe_account_id ? row.stripe_account_id : null;
+    try {
+      if (!accountId) {
+        const acct = await stripeRequest(env, 'POST', '/accounts', {
+          type: 'express',
+          email: user.email || undefined,
+          'capabilities[card_payments][requested]': 'true',
+          'capabilities[transfers][requested]': 'true',
+          'metadata[user_id]': user.sub,
+        });
+        accountId = acct.id;
+        await env.DB.prepare(`UPDATE profiles SET stripe_account_id = ? WHERE user_id = ?`).bind(accountId, user.sub).run();
+      }
+      const origin = new URL(request.url).origin;
+      const link = await stripeRequest(env, 'POST', '/account_links', {
+        account: accountId,
+        refresh_url: `${origin}/?payouts=refresh`,
+        return_url: `${origin}/?payouts=done`,
+        type: 'account_onboarding',
+      });
+      return json({ url: link.url });
+    } catch (e) {
+      return bad(e instanceof Error ? e.message : 'Could not open Stripe setup. Try again.', 502);
+    }
+  }
+
+  if (method === 'POST' && path === '/api/payments/checkout') {
+    if (!stripeConfigured(env)) return bad('Payments are not switched on yet. The site owner needs to add Stripe keys.', 503);
+    let body = {};
+    try {
+      body = await request.json();
+    } catch {
+      return bad('Bad request');
+    }
+    const workId = cleanText(body.workId, 40);
+    const work = await env.DB.prepare(`SELECT id, author_id, title, tagline, price_cents, status FROM creations WHERE id = ?`).bind(workId).first();
+    if (!work || work.status !== 'published') return bad('Not found', 404);
+    if ((work.price_cents || 0) <= 0) return bad('This work is free to open.');
+    if (work.author_id === user.sub) return bad('You made this work. It is already yours.');
+    const bought = await env.DB.prepare(`SELECT 1 FROM purchases WHERE work_id = ? AND buyer_id = ? AND status = 'paid'`).bind(workId, user.sub).first();
+    if (bought) return bad('You already bought this work.', 409);
+    const seller = await env.DB.prepare(`SELECT stripe_account_id, stripe_charges_enabled FROM profiles WHERE user_id = ?`).bind(work.author_id).first();
+    if (!seller || !seller.stripe_account_id || !seller.stripe_charges_enabled) {
+      return bad('This creator is not ready to receive payments yet. Try again later.', 409);
+    }
+    const fee = Math.round((work.price_cents * platformFeeBps(env)) / 10000);
+    const origin = new URL(request.url).origin;
+    const params = {
+      mode: 'payment',
+      'payment_method_types[0]': 'card',
+      'line_items[0][quantity]': '1',
+      'line_items[0][price_data][currency]': 'usd',
+      'line_items[0][price_data][unit_amount]': String(work.price_cents),
+      'line_items[0][price_data][product_data][name]': work.title.slice(0, 120),
+      'line_items[0][price_data][product_data][description]': (work.tagline || 'Human-made work on CreateForge').slice(0, 200),
+      success_url: `${origin}/?work=${encodeURIComponent(work.id)}&checkout=success&session_id={CHECKOUT_SESSION_ID}`,
+      cancel_url: `${origin}/?work=${encodeURIComponent(work.id)}&checkout=cancel`,
+      client_reference_id: work.id,
+      customer_email: user.email || undefined,
+      'metadata[work_id]': work.id,
+      'metadata[buyer_id]': user.sub,
+      'metadata[seller_id]': work.author_id,
+      'payment_intent_data[description]': `CreateForge: ${work.title}`.slice(0, 200),
+      'payment_intent_data[transfer_data][destination]': seller.stripe_account_id,
+      'payment_intent_data[metadata][work_id]': work.id,
+    };
+    if (fee > 0) params['payment_intent_data[application_fee_amount]'] = String(fee);
+    let session;
+    try {
+      session = await stripeRequest(env, 'POST', '/checkout/sessions', params);
+    } catch (e) {
+      return bad(e instanceof Error ? e.message : 'Could not start checkout. Try again.', 502);
+    }
+    const purchaseId = `pur${crypto.randomUUID().replace(/-/g, '').slice(0, 12)}`;
+    await env.DB.prepare(
+      `INSERT INTO purchases (id, work_id, buyer_id, seller_id, amount_cents, fee_cents, currency, stripe_session_id, status, created_at) VALUES (?, ?, ?, ?, ?, ?, 'usd', ?, 'pending', ?)`,
+    )
+      .bind(purchaseId, work.id, user.sub, work.author_id, work.price_cents, fee, session.id, Date.now())
+      .run();
+    return json({ url: session.url, id: session.id });
+  }
+
+  if (method === 'GET' && path === '/api/payments/confirm') {
+    if (!stripeConfigured(env)) return bad('Payments are not switched on yet.', 503);
+    const sessionId = cleanText(url.searchParams.get('session_id'), 200);
+    if (!sessionId) return bad('Missing checkout session.');
+    const row = await env.DB.prepare(`SELECT * FROM purchases WHERE stripe_session_id = ?`).bind(sessionId).first();
+    if (!row || row.buyer_id !== user.sub) return bad('Purchase not found.', 404);
+    if (row.status === 'paid') return json({ paid: true, workId: row.work_id });
+    try {
+      const session = await stripeRequest(env, 'GET', `/checkout/sessions/${encodeURIComponent(sessionId)}`);
+      const sameBuyer = !session.metadata || !session.metadata.buyer_id || session.metadata.buyer_id === user.sub;
+      if (session.payment_status === 'paid' && sameBuyer) {
+        await markPurchasePaid(env, { id: sessionId, payment_status: 'paid' });
+        return json({ paid: true, workId: row.work_id });
+      }
+    } catch {
+      /* fall through: the webhook can still mark it paid */
+    }
+    return json({ paid: false, workId: row.work_id, pending: true });
+  }
 
   if (method === 'POST' && path === '/api/profile') {
     await ensureProfile(env, user);

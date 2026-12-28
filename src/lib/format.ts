@@ -22,3 +22,9 @@ export const initials = (name: string) =>
     .toUpperCase();
 
 export const avatarBg = (color: string) => color;
+
+/** Price in US cents, shown as dollars: 1250 -> $12.50, 1200 -> $12 */
+export const usd = (cents: number) => {
+  const value = cents / 100;
+  return `$${Number.isInteger(value) ? value : value.toFixed(2)}`;
+};

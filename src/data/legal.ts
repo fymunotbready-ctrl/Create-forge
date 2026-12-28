@@ -4,7 +4,7 @@
 
 export type LegalKind = 'privacy' | 'terms';
 
-export const LEGAL_UPDATED = '27 December 2026';
+export const LEGAL_UPDATED = '28 December 2026';
 
 export const SUPPORT_EMAIL = 'rickbusiness52@gmail.com';
 
@@ -33,20 +33,22 @@ export const PRIVACY: LegalSection[] = [
       'Profile: display name, bio and a default avatar colour.',
       'Your work: the files you upload, cover images, titles, descriptions, categories, publish status and the date you uploaded or changed them.',
       'Activity: likes, follows, view counts and the reports you send.',
+      'Payments: when you buy or sell work, Stripe handles the card details and payout details. We keep only the purchase record (work, amount, date, Stripe payment ID) and your Stripe account ID for payouts. We never see or store your full card number.',
       'Settings: your light or dark mode and accent color choices, kept in your browser’s local storage only.',
     ],
   },
   {
     heading: 'What other people can see',
     body: [
-      'Published work is public: its title, description, cover, file, your display name, like count and view count. Anyone can open it and share its link.',
+      'Published work is public: its title, description, cover, your display name, like count and view count. For free work, anyone can open the file and share its link. For paid work, the cover and description are public, and only the creator and buyers can open the file.',
       'Drafts are private to you. Your bio and follower count are shown on your creator card when someone opens your name.',
     ],
   },
   {
     heading: 'Where data is stored',
     body: [
-      'The app runs on Cloudflare Workers through Freebuff Sites. Your profile, work details and activity are stored in a Cloudflare D1 database. Uploaded files and covers are stored in Cloudflare R2 object storage. Data is kept in Cloudflare’s network for as long as your account and work exist.',
+      'The app runs on Cloudflare Workers through Freebuff Sites. Your profile, work details, activity and purchase records are stored in a Cloudflare D1 database. Uploaded files and covers are stored in Cloudflare R2 object storage. Data is kept in Cloudflare’s network for as long as your account and work exist.',
+      'Stripe processes payments and creator payouts. When you pay or set up payouts, Stripe receives your payment details, email and, for creators, identity details it needs to pay you out. Stripe handles that data under its own privacy policy.',
       'Fonts load from Google Fonts. Our hosting provider receives standard connection data, such as your IP address and browser type, to deliver the service.',
     ],
   },
@@ -120,9 +122,12 @@ export const TERMS: LegalSection[] = [
     ],
   },
   {
-    heading: 'No payments',
+    heading: 'Paid work and payments',
     body: [
-      'CreateForge is free to use. Work is shared for free and viewing it costs nothing. We do not process payments, and no one can earn money in the app today.',
+      'CreateForge is free to use. Creators can choose to sell a work for a price they set, from $1 to $1,000. Free work stays free.',
+      'Payments are processed by Stripe. When you buy a work, you pay the price shown plus any tax that applies, and you get access to open and download the file in the app. A fee may be taken from each sale; the fee is shown to the creator before they set a price.',
+      'Creators receive payouts through Stripe and must finish Stripe’s setup before buyers can pay them. Stripe’s terms also apply to your purchase or payout.',
+      'A paid work is for the buyer’s own use unless the creator says otherwise. Do not share or resell a paid file. If a purchase goes wrong, use Report in the app and email us.',
     ],
   },
   {

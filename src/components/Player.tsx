@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { KIND_LABEL, contentUrl, type Creation } from '../types';
-import { avatarBg, compact, initials } from '../lib/format';
+import { avatarBg, compact, initials, usd } from '../lib/format';
+import { api } from '../lib/api';
 import { useStore } from '../lib/store';
 import { useToast } from '../lib/toast';
 import { Icon } from './Icons';
@@ -21,12 +22,31 @@ export function Player({ creation, onClose }: Props) {
   const { toast } = useToast();
   const [text, setText] = useState<string | null>(null);
   const [textErr, setTextErr] = useState(false);
+  const [buying, setBuying] = useState(false);
   const src = contentUrl(creation.id, creation.updatedAt);
   const liked = store.liked.includes(creation.id);
   const isMine = store.user?.sub === creation.authorId;
+  const locked = creation.priceCents > 0 && !isMine && !store.purchased.includes(creation.id);
+
+  async function buy() {
+    if (!store.user) {
+      store.promptAuth('Buy this work', () => buy());
+      return;
+    }
+    if (buying) return;
+    setBuying(true);
+    try {
+      const r = await api<{ url: string }>('/api/payments/checkout', { method: 'POST', body: JSON.stringify({ workId: creation.id }) });
+      if (!r.url) throw new Error('Could not start checkout.');
+      window.location.href = r.url;
+    } catch (e) {
+      toast(e instanceof Error ? e.message : 'Could not start checkout. Try again.');
+      setBuying(false);
+    }
+  }
 
   useEffect(() => {
-    if (creation.kind !== 'text') return;
+    if (creation.kind !== 'text' || locked) return;
     let alive = true;
     setText(null);
     setTextErr(false);
@@ -37,7 +57,7 @@ export function Player({ creation, onClose }: Props) {
     return () => {
       alive = false;
     };
-  }, [creation.kind, src]);
+  }, [creation.kind, src, locked]);
 
   async function like() {
     if (!store.user) {
@@ -69,9 +89,20 @@ export function Player({ creation, onClose }: Props) {
   return (
     <div className="viewer" role="dialog" aria-label={creation.title}>
       <div className="viewer-stage">
-        {creation.kind === 'image' && <img className="viewer-media" src={src} alt={creation.title} />}
+        {locked && (
+          <div className="viewer-file">
+            <span className="viewer-file-ico"><Icon name="dollar" size={32} /></span>
+            <strong>{usd(creation.priceCents)}</strong>
+            <span className="caption">Buy this work to open and download it. Secure checkout by Stripe.</span>
+            <button className="btn primary sm" onClick={buy} disabled={buying}>
+              <Icon name="dollar" size={15} /> {buying ? 'Opening checkout…' : `Buy · ${usd(creation.priceCents)}`}
+            </button>
+          </div>
+        )}
 
-        {creation.kind === 'html' && (
+        {!locked && creation.kind === 'image' && <img className="viewer-media" src={src} alt={creation.title} />}
+
+        {!locked && creation.kind === 'html' && (
           <iframe
             className="viewer-frame"
             src={src}
@@ -81,9 +112,9 @@ export function Player({ creation, onClose }: Props) {
           />
         )}
 
-        {creation.kind === 'video' && <video className="viewer-media" src={src} controls playsInline preload="metadata" />}
+        {!locked && creation.kind === 'video' && <video className="viewer-media" src={src} controls playsInline preload="metadata" />}
 
-        {creation.kind === 'audio' && (
+        {!locked && creation.kind === 'audio' && (
           <div className="viewer-audio">
             {creation.cover ? <img src={creation.cover} alt="" /> : <div className="viewer-audio-art" style={{ background: 'var(--card)' }}><Icon name="bolt" size={40} /></div>}
             <div className="h3" style={{ textAlign: 'center' }}>{creation.title}</div>
@@ -91,9 +122,9 @@ export function Player({ creation, onClose }: Props) {
           </div>
         )}
 
-        {creation.kind === 'pdf' && <iframe className="viewer-frame" src={src} title={creation.title} />}
+        {!locked && creation.kind === 'pdf' && <iframe className="viewer-frame" src={src} title={creation.title} />}
 
-        {creation.kind === 'text' && (
+        {!locked && creation.kind === 'text' && (
           <div className="viewer-text-wrap">
             {textErr ? (
               <div className="empty"><strong>Could not load this text</strong><p>Try the download button below.</p></div>
@@ -105,7 +136,7 @@ export function Player({ creation, onClose }: Props) {
           </div>
         )}
 
-        {creation.kind === 'file' && (
+        {!locked && creation.kind === 'file' && (
           <div className="viewer-file">
             <span className="viewer-file-ico"><Icon name="folder" size={34} /></span>
             <strong>{creation.fileName || creation.title}</strong>
@@ -146,7 +177,7 @@ export function Player({ creation, onClose }: Props) {
               {creation.authorName} · {compact(creation.likes)} likes · {compact(creation.views)} views
             </span>
           </div>
-          {inline && creation.hasFile && (
+          {!locked && inline && creation.hasFile && (
             <a className="viewer-dl" href={src} download={creation.fileName || 'file'} aria-label="Download original">
               <Icon name="share" size={15} /> Save
             </a>

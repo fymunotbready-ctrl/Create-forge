@@ -17,6 +17,7 @@ const work: Creation = {
   fileName: 'lanterns.txt',
   fileType: 'text/plain',
   fileSize: 120,
+  priceCents: 0,
   authorId: 'author-1',
   authorName: 'Mina Park',
   authorColor: '#3b5bdb',

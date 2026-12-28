@@ -14,6 +14,8 @@ export interface Creation {
   fileName: string;
   fileType: string;
   fileSize: number;
+  /** price in US cents; 0 means free */
+  priceCents: number;
   authorId: string;
   authorName: string;
   authorColor: string;

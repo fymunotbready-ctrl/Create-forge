@@ -2,6 +2,7 @@
 // and handleApi runs with cookie-based auth. Run: node scripts/test-api.mjs
 import { DatabaseSync } from 'node:sqlite';
 import assert from 'node:assert/strict';
+import { createHmac } from 'node:crypto';
 import { handleApi } from '../worker/index.js';
 
 class Stmt {
@@ -62,7 +63,15 @@ class R2 {
 }
 
 const ORIGIN = 'https://createforge.test';
-const env = { DB: new D1(), FILES: new R2(), APP_ORIGIN: ORIGIN, ASSETS: { fetch: async () => new Response('asset') } };
+const env = {
+  DB: new D1(),
+  FILES: new R2(),
+  APP_ORIGIN: ORIGIN,
+  ASSETS: { fetch: async () => new Response('asset') },
+  STRIPE_SECRET_KEY: 'sk_test_local',
+  STRIPE_WEBHOOK_SECRET: 'whsec_local',
+  STRIPE_API_BASE: 'https://stripe.fake',
+};
 
 async function call(method, path, { cookie = null, json, form, headers = {}, origin = ORIGIN } = {}) {
   const h = new Headers(headers);
@@ -237,4 +246,190 @@ assert.equal(r.res.status, 401, 'other sessions revoked after password change');
 r = await call('POST', '/api/auth/signin', { json: { email: alice.email, password: 'newpassword123' } });
 assert.equal(r.res.status, 200);
 
-console.log('API tests passed: schema, auth, CSRF, upload, cover, draft privacy, likes, follows, views, reports, edit, delete, profile, password');
+// 10. Paid work + Stripe Checkout (Stripe API is mocked with a fake fetch)
+const stripeCalls = [];
+const sessions = new Map();
+let acctSeq = 0;
+let onboardedAccount = null;
+const realFetch = globalThis.fetch;
+globalThis.fetch = async (input, init = {}) => {
+  const url = new URL(typeof input === 'string' ? input : input.url);
+  if (url.hostname !== 'stripe.fake') return realFetch(input, init);
+  const method = (init.method || 'GET').toUpperCase();
+  const params = new URLSearchParams(init.body ? String(init.body) : url.search);
+  stripeCalls.push({ method, path: url.pathname, params: Object.fromEntries(params) });
+  const jsonRes = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json' } });
+  if (method === 'POST' && url.pathname === '/v1/accounts') {
+    acctSeq += 1;
+    return jsonRes({ id: `acct_test_${acctSeq}`, charges_enabled: false, payouts_enabled: false });
+  }
+  if (method === 'POST' && url.pathname === '/v1/account_links') {
+    return jsonRes({ url: `https://connect.stripe.test/onboard/${params.get('account')}` });
+  }
+  if (method === 'GET' && url.pathname.startsWith('/v1/accounts/')) {
+    const id = url.pathname.split('/').pop();
+    return jsonRes({ id, charges_enabled: true, payouts_enabled: id === onboardedAccount });
+  }
+  if (method === 'POST' && url.pathname === '/v1/checkout/sessions') {
+    const id = `cs_test_${sessions.size + 1}`;
+    sessions.set(id, {
+      id,
+      payment_status: 'unpaid',
+      metadata: { buyer_id: params.get('metadata[buyer_id]') },
+      url: `https://checkout.stripe.test/${id}`,
+    });
+    return jsonRes({ id, url: `https://checkout.stripe.test/${id}` });
+  }
+  if (method === 'GET' && url.pathname.startsWith('/v1/checkout/sessions/')) {
+    const id = url.pathname.split('/').pop();
+    const s = sessions.get(id);
+    return s ? jsonRes(s) : jsonRes({ error: { message: 'No such session' } }, 404);
+  }
+  return jsonRes({ error: { message: `unhandled ${method} ${url.pathname}` } }, 400);
+};
+
+try {
+  // price validation and the "Stripe keys missing" guard
+  const priceForm = (price, title = 'Priced Work') => {
+    const f = new FormData();
+    f.append('title', title);
+    f.append('category', 'Art');
+    f.append('status', 'published');
+    f.append('pledge', '1');
+    f.append('price', price);
+    f.append('file', new File([new Uint8Array([137, 80, 78, 71])], 'priced.png', { type: 'image/png' }));
+    return f;
+  };
+  r = await call('POST', '/api/works', { cookie: alice.cookie, form: priceForm('0.50') });
+  assert.equal(r.res.status, 400, 'price below $1 is rejected');
+  r = await call('POST', '/api/works', { cookie: alice.cookie, form: priceForm('abc') });
+  assert.equal(r.res.status, 400, 'bad price is rejected');
+  r = await call('POST', '/api/works', { cookie: alice.cookie, form: priceForm('5000') });
+  assert.equal(r.res.status, 400, 'price above $1,000 is rejected');
+
+  const savedKey = env.STRIPE_SECRET_KEY;
+  delete env.STRIPE_SECRET_KEY;
+  r = await call('POST', '/api/works', { cookie: alice.cookie, form: priceForm('12.50') });
+  assert.equal(r.res.status, 503, 'cannot set a price without Stripe keys');
+  r = await call('GET', '/api/payments/status', { cookie: alice.cookie, origin: null });
+  assert.equal(r.res.status, 200);
+  assert.equal(r.data.configured, false);
+  r = await call('POST', '/api/payments/connect', { cookie: alice.cookie });
+  assert.equal(r.res.status, 503);
+  env.STRIPE_SECRET_KEY = savedKey;
+
+  // publish a paid work
+  r = await call('POST', '/api/works', { cookie: alice.cookie, form: priceForm('12.50', 'Paid Painting') });
+  assert.equal(r.res.status, 200, JSON.stringify(r.data));
+  const paid = r.data.work;
+  assert.equal(paid.priceCents, 1250);
+  assert.equal(paid.status, 'published');
+
+  // paid file is locked for guests and non-buyers; cover stays public; owner can open
+  r = await call('GET', `/api/file/${paid.id}/content`, { origin: null });
+  assert.equal(r.res.status, 402);
+  r = await call('GET', `/api/file/${paid.id}/content`, { cookie: bob.cookie, origin: null });
+  assert.equal(r.res.status, 402);
+  r = await call('GET', paid.cover, { origin: null });
+  assert.equal(r.res.status, 200);
+  r = await call('GET', `/api/file/${paid.id}/content`, { cookie: alice.cookie, origin: null });
+  assert.equal(r.res.status, 200);
+
+  // seller payout status + onboarding
+  r = await call('GET', '/api/payments/status', { cookie: alice.cookie, origin: null });
+  assert.equal(r.data.configured, true);
+  assert.equal(r.data.connected, false);
+  assert.equal(r.data.payoutsEnabled, false);
+  assert.equal(r.data.feeBps, 1000);
+  r = await call('POST', '/api/payments/connect', { cookie: alice.cookie });
+  assert.equal(r.res.status, 200, JSON.stringify(r.data));
+  assert.match(r.data.url, /connect\.stripe\.test\/onboard\/acct_test_1/);
+  const acctRow = env.DB.db.prepare('SELECT stripe_account_id FROM profiles WHERE user_id = ?').get(alice.id);
+  assert.equal(acctRow.stripe_account_id, 'acct_test_1');
+  onboardedAccount = 'acct_test_1';
+  r = await call('GET', '/api/payments/status', { cookie: alice.cookie, origin: null });
+  assert.equal(r.data.connected, true);
+  assert.equal(r.data.payoutsEnabled, true);
+
+  // checkout guards: free work, own work, guest
+  r = await call('POST', '/api/payments/checkout', { json: { workId: img.id } });
+  assert.equal(r.res.status, 401, 'guest must sign in to buy');
+  r = await call('POST', '/api/payments/checkout', { cookie: bob.cookie, json: { workId: img.id } });
+  assert.equal(r.res.status, 400, 'free work cannot be bought');
+  r = await call('POST', '/api/payments/checkout', { cookie: alice.cookie, json: { workId: paid.id } });
+  assert.equal(r.res.status, 400, 'owner cannot buy own work');
+
+  // buyer starts checkout
+  r = await call('POST', '/api/payments/checkout', { cookie: bob.cookie, json: { workId: paid.id } });
+  assert.equal(r.res.status, 200, JSON.stringify(r.data));
+  assert.match(r.data.url, /checkout\.stripe\.test\/cs_test_1/);
+  const sessionId = r.data.id;
+  const checkoutCall = stripeCalls.filter((c) => c.path === '/v1/checkout/sessions').pop();
+  assert.equal(checkoutCall.params['line_items[0][price_data][unit_amount]'], '1250');
+  assert.equal(checkoutCall.params['line_items[0][price_data][currency]'], 'usd');
+  assert.equal(checkoutCall.params['payment_intent_data[transfer_data][destination]'], 'acct_test_1');
+  assert.equal(checkoutCall.params['payment_intent_data[application_fee_amount]'], '125');
+  assert.match(checkoutCall.params.success_url, /checkout=success&session_id=\{CHECKOUT_SESSION_ID\}/);
+  const purchaseRow = env.DB.db.prepare('SELECT * FROM purchases WHERE stripe_session_id = ?').get(sessionId);
+  assert.equal(purchaseRow.status, 'pending');
+  assert.equal(purchaseRow.amount_cents, 1250);
+  assert.equal(purchaseRow.fee_cents, 125);
+
+  // unpaid: still locked, confirm says pending, another user cannot confirm
+  r = await call('GET', `/api/payments/confirm?session_id=${sessionId}`, { cookie: bob.cookie, origin: null });
+  assert.equal(r.data.paid, false);
+  r = await call('GET', `/api/payments/confirm?session_id=${sessionId}`, { cookie: alice.cookie, origin: null });
+  assert.equal(r.res.status, 404);
+  r = await call('GET', `/api/file/${paid.id}/content`, { cookie: bob.cookie, origin: null });
+  assert.equal(r.res.status, 402);
+
+  // webhook: bad signature rejected, valid signature unlocks the purchase
+  async function webhook(payload, signature) {
+    const h = new Headers({ 'content-type': 'application/json', 'stripe-signature': signature });
+    const req = new Request(`${ORIGIN}/api/stripe/webhook`, { method: 'POST', headers: h, body: payload });
+    const res = await handleApi(req, env, new URL(req.url));
+    return { res, data: await res.json() };
+  }
+  const sign = (payload, secret = 'whsec_local', t = Math.floor(Date.now() / 1000)) =>
+    `t=${t},v1=${createHmac('sha256', secret).update(`${t}.${payload}`).digest('hex')}`;
+  const paidEvent = JSON.stringify({ id: 'evt_paid', type: 'checkout.session.completed', data: { object: { id: sessionId, payment_status: 'paid' } } });
+  r = await webhook(paidEvent, sign(paidEvent, 'whsec_wrong'));
+  assert.equal(r.res.status, 400, 'bad signature is rejected');
+  r = await webhook(paidEvent, sign(paidEvent));
+  assert.equal(r.res.status, 200);
+  assert.equal(env.DB.db.prepare('SELECT status FROM purchases WHERE stripe_session_id = ?').get(sessionId).status, 'paid');
+  r = await call('GET', `/api/file/${paid.id}/content`, { cookie: bob.cookie, origin: null });
+  assert.equal(r.res.status, 200, 'buyer can open the file after payment');
+  r = await call('GET', '/api/me', { cookie: bob.cookie, origin: null });
+  assert.deepEqual(r.data.purchased, [paid.id]);
+  r = await call('POST', '/api/payments/checkout', { cookie: bob.cookie, json: { workId: paid.id } });
+  assert.equal(r.res.status, 409, 'cannot buy the same work twice');
+
+  // seller balance: amount minus the 10% platform fee
+  r = await call('GET', '/api/payments/status', { cookie: alice.cookie, origin: null });
+  assert.equal(r.data.sales, 1);
+  assert.equal(r.data.earnedCents, 1125);
+
+  // second buyer pays and confirms through the return URL (no webhook yet)
+  const carol = await signupUser('carol');
+  r = await call('POST', '/api/payments/checkout', { cookie: carol.cookie, json: { workId: paid.id } });
+  assert.equal(r.res.status, 200, JSON.stringify(r.data));
+  const session2 = sessions.get(r.data.id);
+  session2.payment_status = 'paid';
+  r = await call('GET', `/api/payments/confirm?session_id=${r.data.id}`, { cookie: carol.cookie, origin: null });
+  assert.equal(r.data.paid, true);
+  r = await call('GET', `/api/file/${paid.id}/content`, { cookie: carol.cookie, origin: null });
+  assert.equal(r.res.status, 200);
+  r = await call('GET', '/api/me', { cookie: carol.cookie, origin: null });
+  assert.deepEqual(r.data.purchased, [paid.id]);
+
+  // account.updated webhook turns payouts off again
+  const acctEvent = JSON.stringify({ id: 'evt_acct', type: 'account.updated', data: { object: { id: 'acct_test_1', charges_enabled: true, payouts_enabled: false } } });
+  r = await webhook(acctEvent, sign(acctEvent));
+  assert.equal(r.res.status, 200);
+  assert.equal(env.DB.db.prepare('SELECT stripe_payouts_enabled FROM profiles WHERE user_id = ?').get(alice.id).stripe_payouts_enabled, 0);
+} finally {
+  globalThis.fetch = realFetch;
+}
+
+console.log('API tests passed: schema, auth, CSRF, upload, cover, draft privacy, likes, follows, views, reports, edit, delete, profile, password, paid work, Stripe checkout, webhook, payout fee');
