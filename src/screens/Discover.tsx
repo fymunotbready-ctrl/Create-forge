@@ -127,7 +127,7 @@ export function Discover({ onPlay, onOpenCreator, onGoMarket, onGoProfile, onGoU
             </span>
             <button
               className="glass-icon"
-              style={{ color: store.liked.includes(hero.id) ? '#FF5C7A' : '#fff' }}
+              style={{ color: store.liked.includes(hero.id) ? 'var(--pink)' : '#fff' }}
               onClick={(e) => {
                 e.stopPropagation();
                 like(hero);
@@ -220,7 +220,7 @@ export function Discover({ onPlay, onOpenCreator, onGoMarket, onGoProfile, onGoU
             <div className="deck-actions">
               <button
                 className="icon-btn"
-                style={{ color: store.liked.includes(deckCard.id) ? '#FF5C7A' : undefined }}
+                style={{ color: store.liked.includes(deckCard.id) ? 'var(--pink)' : undefined }}
                 onClick={() => like(deckCard)}
                 aria-label="Like"
               >
