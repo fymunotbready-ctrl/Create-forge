@@ -8,6 +8,7 @@ import { useToast } from '../lib/toast';
 import { Icon } from '../components/Icons';
 import { Sheet } from '../components/Sheet';
 import { ReportSheet } from '../components/ReportSheet';
+import { ChatSheet } from '../components/ChatSheet';
 
 interface Props {
   onPlay: (id: string) => void;
@@ -76,6 +77,12 @@ export function Profile({ onPlay, onEdit }: Props) {
   const [err, setErr] = useState<string | null>(null);
   const [payStatus, setPayStatus] = useState<PayStatus | null>(null);
   const [payBusy, setPayBusy] = useState(false);
+  const [conversations, setConversations] = useState<any[]>([]);
+  const [orders, setOrders] = useState<any[]>([]);
+  const [chatConvId, setChatConvId] = useState<string | null>(null);
+  const [chatOrderId, setChatOrderId] = useState<string | null>(null);
+  const [chatIsSeller, setChatIsSeller] = useState(false);
+
 
   // Refresh Stripe payout status each time Settings opens.
   useEffect(() => {
@@ -90,6 +97,24 @@ export function Profile({ onPlay, onEdit }: Props) {
       alive = false;
     };
   }, [sheet, store.user]);
+
+  useEffect(() => {
+    if (!store.user) return;
+    let alive = true;
+    Promise.all([
+      api<{ conversations: any[] }>('/api/conversations').catch(() => ({ conversations: [] })),
+      api<{ orders: any[] }>('/api/orders').catch(() => ({ orders: [] })),
+    ])
+      .then(([c, o]) => {
+        if (!alive) return;
+        setConversations(c.conversations || []);
+        setOrders(o.orders || []);
+      })
+      .finally(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [store.user, store.creations]);
 
   const me = store.profile;
   const mine = useMemo(
@@ -274,6 +299,83 @@ export function Profile({ onPlay, onEdit }: Props) {
 
         <div className="section">
           <div className="section-head">
+            <h2 className="h2">Messages</h2>
+            <span className="caption">{conversations.length}</span>
+          </div>
+          {conversations.length === 0 ? (
+            <p className="caption" style={{ color: 'var(--faint)' }}>No conversations yet. Message a seller from Explore.</p>
+          ) : (
+            <div className="stack-sm">
+              {conversations.map((c) => (
+                <button
+                  key={c.id}
+                  className="feed-card"
+                  style={{ padding: 10, width: '100%', textAlign: 'left' }}
+                  onClick={() => {
+                    setChatConvId(c.id);
+                    const o = orders.find((x) => x.workId === c.workId && x.buyerId === (c.isBuyer ? store.user?.sub : c.buyerId) && x.sellerId === (c.isBuyer ? c.sellerId : store.user?.sub));
+                    setChatOrderId(o?.id || null);
+                    setChatIsSeller(!c.isBuyer);
+                  }}
+                >
+                  <span className="avatar sm" style={{ background: avatarBg(c.otherColor), width: 40, height: 40, flex: 'none' }}>
+                    {initials(c.otherName)}
+                  </span>
+                  <span className="feed-body" style={{ minWidth: 0 }}>
+                    <strong>{c.otherName}</strong>
+                    <span className="caption" style={{ display: 'block' }}>{c.workTitle}</span>
+                    <span className="caption" style={{ display: 'block', color: 'var(--faint)' }}>{c.lastMessage || 'No messages yet'}</span>
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="section">
+          <div className="section-head">
+            <h2 className="h2">Orders</h2>
+            <span className="caption">{orders.length}</span>
+          </div>
+          {orders.length === 0 ? (
+            <p className="caption" style={{ color: 'var(--faint)' }}>No orders yet.</p>
+          ) : (
+            <div className="stack-sm">
+              {orders.map((o) => (
+                <div key={o.id} className="feed-card" style={{ padding: 10 }}>
+                  <span className="feed-body" style={{ minWidth: 0 }}>
+                    <strong>{o.workTitle}</strong>
+                    <span className="caption" style={{ display: 'block' }}>
+                      {o.isBuyer ? 'You bought' : 'You sold'} · {usd(o.amountCents)} · {o.status}
+                    </span>
+                    <span className="caption" style={{ display: 'block', color: 'var(--faint)' }}>With {o.otherName}</span>
+                  </span>
+                  {o.isBuyer === false && o.status === 'pending' && (
+                    <button
+                      className="btn primary sm"
+                      onClick={async () => {
+                        try {
+                          await api(`/api/orders/${o.id}/mark-paid`, { method: 'POST' });
+                          toast('Marked as paid.');
+                          const r = await api<{ orders: any[] }>('/api/orders');
+                          setOrders(r.orders || []);
+                          await store.refresh();
+                        } catch (e) {
+                          toast(e instanceof Error ? e.message : 'Could not mark paid.');
+                        }
+                      }}
+                    >
+                      Mark paid
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="section">
+          <div className="section-head">
             <h2 className="h2">Account</h2>
           </div>
           <div className="list">
@@ -445,6 +547,18 @@ export function Profile({ onPlay, onEdit }: Props) {
       )}
 
       {reportOpen && <ReportSheet target="app" title="Report a problem" onClose={() => setReportOpen(false)} />}
+
+      {chatConvId && (
+        <ChatSheet
+          conversationId={chatConvId}
+          orderId={chatOrderId}
+          isSeller={chatIsSeller}
+          onClose={() => {
+            setChatConvId(null);
+            setChatOrderId(null);
+          }}
+        />
+      )}
 
       {sheet === 'edit' && (
         <Sheet onClose={() => setSheet(null)}>

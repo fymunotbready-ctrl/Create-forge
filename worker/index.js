@@ -89,6 +89,40 @@ const SCHEMA = [
   )`,
   `CREATE INDEX IF NOT EXISTS idx_purchases_buyer ON purchases(buyer_id, status)`,
   `CREATE INDEX IF NOT EXISTS idx_purchases_seller ON purchases(seller_id, status)`,
+  `CREATE TABLE IF NOT EXISTS conversations (
+    id TEXT PRIMARY KEY,
+    work_id TEXT NOT NULL,
+    buyer_id TEXT NOT NULL,
+    seller_id TEXT NOT NULL,
+    last_message TEXT NOT NULL DEFAULT '',
+    last_at INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    UNIQUE(work_id, buyer_id)
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_conversations_buyer ON conversations(buyer_id, updated_at DESC)`,
+  `CREATE INDEX IF NOT EXISTS idx_conversations_seller ON conversations(seller_id, updated_at DESC)`,
+  `CREATE TABLE IF NOT EXISTS messages (
+    id TEXT PRIMARY KEY,
+    conversation_id TEXT NOT NULL,
+    sender_id TEXT NOT NULL,
+    body TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_messages_conv ON messages(conversation_id, created_at)`,
+  `CREATE TABLE IF NOT EXISTS orders (
+    id TEXT PRIMARY KEY,
+    work_id TEXT NOT NULL,
+    buyer_id TEXT NOT NULL,
+    seller_id TEXT NOT NULL,
+    amount_cents INTEGER NOT NULL DEFAULT 0,
+    status TEXT NOT NULL DEFAULT 'pending',
+    note TEXT NOT NULL DEFAULT '',
+    created_at INTEGER NOT NULL,
+    paid_at INTEGER
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_orders_buyer ON orders(buyer_id, status)`,
+  `CREATE INDEX IF NOT EXISTS idx_orders_seller ON orders(seller_id, status)`,
 ];
 
 // Columns added after launch. SQLite has no ADD COLUMN IF NOT EXISTS, so check first.
@@ -378,9 +412,7 @@ async function handleUpload(request, env, user, existing) {
       if (priceCents > MAX_PRICE_CENTS) return bad('The highest price is $1,000.');
     }
   }
-  if (priceCents > 0 && priceCents !== oldPrice && !stripeConfigured(env)) {
-    return bad('Paid work is not switched on yet. Stripe keys are missing on the server.', 503);
-  }
+  // Paid work is allowed without Stripe. Payments are settled manually between buyer and seller.
 
   if (title.length < 2) return bad('Add a title (2 to 80 characters).');
   if (status === 'published' && !pledge) return bad('Please confirm the work is human-made before you publish.');
@@ -1011,6 +1043,194 @@ async function handleApi(request, env, url) {
     const id = `r${crypto.randomUUID().replace(/-/g, '').slice(0, 12)}`;
     await env.DB.prepare(`INSERT INTO reports (id, reporter_id, target, reason, details, created_at) VALUES (?, ?, ?, ?, ?, ?)`).bind(id, user.sub, target, reason, details, Date.now()).run();
     return json({ ok: true });
+  }
+
+  // ---- conversations + messages (buyer <-> seller chat) ----
+
+  if (method === 'GET' && path === '/api/conversations') {
+    const rows = await env.DB.prepare(
+      `SELECT c.id, c.work_id, c.buyer_id, c.seller_id, c.last_message, c.last_at, c.created_at, c.updated_at,
+        (SELECT w.title FROM creations w WHERE w.id = c.work_id) AS work_title,
+        (SELECT w.price_cents FROM creations w WHERE w.id = c.work_id) AS work_price
+       FROM conversations c
+       WHERE c.buyer_id = ? OR c.seller_id = ?
+       ORDER BY (CASE WHEN c.last_at > 0 THEN c.last_at ELSE c.created_at END) DESC
+       LIMIT 100`,
+    ).bind(user.sub, user.sub).all();
+    const list = [];
+    for (const r of rows.results || []) {
+      const otherId = r.buyer_id === user.sub ? r.seller_id : r.buyer_id;
+      const other = await env.DB.prepare(`SELECT user_id, name, color FROM profiles WHERE user_id = ?`).bind(otherId).first();
+      list.push({
+        id: r.id,
+        workId: r.work_id,
+        workTitle: r.work_title || 'Work',
+        workPrice: r.work_price || 0,
+        buyerId: r.buyer_id,
+        sellerId: r.seller_id,
+        otherId,
+        otherName: other?.name || 'Creator',
+        otherColor: other?.color || '#8E8E93',
+        lastMessage: r.last_message || '',
+        lastAt: r.last_at || r.created_at,
+        createdAt: r.created_at,
+        isBuyer: r.buyer_id === user.sub,
+      });
+    }
+    return json({ conversations: list });
+  }
+
+  if (method === 'POST' && path === '/api/conversations') {
+    let body = {};
+    try { body = await request.json(); } catch { return bad('Bad request'); }
+    const workId = cleanText(body.workId, 40);
+    const work = await env.DB.prepare(`SELECT id, author_id, title, price_cents, status FROM creations WHERE id = ?`).bind(workId).first();
+    if (!work || work.status !== 'published') return bad('Not found', 404);
+    if (work.author_id === user.sub) return bad('You cannot message yourself about your own work.');
+    const existing = await env.DB.prepare(`SELECT id FROM conversations WHERE work_id = ? AND buyer_id = ?`).bind(workId, user.sub).first();
+    let convId = existing ? existing.id : null;
+    if (!convId) {
+      convId = `cv${crypto.randomUUID().replace(/-/g, '').slice(0, 12)}`;
+      const now = Date.now();
+      await env.DB.prepare(`INSERT INTO conversations (id, work_id, buyer_id, seller_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)`)
+        .bind(convId, workId, user.sub, work.author_id, now, now)
+        .run();
+    }
+    return json({ conversation: { id: convId, workId, workTitle: work.title, workPrice: work.price_cents || 0 } });
+  }
+
+  let cm = path.match(/^\/api\/conversations\/([a-z0-9_]+)$/);
+  if (method === 'GET' && cm) {
+    const conv = await env.DB.prepare(`SELECT * FROM conversations WHERE id = ?`).bind(cm[1]).first();
+    if (!conv) return bad('Not found', 404);
+    if (conv.buyer_id !== user.sub && conv.seller_id !== user.sub) return bad('Not allowed', 403);
+    const otherId = conv.buyer_id === user.sub ? conv.seller_id : conv.buyer_id;
+    const other = await env.DB.prepare(`SELECT user_id, name, color, username FROM profiles WHERE user_id = ?`).bind(otherId).first();
+    const work = await env.DB.prepare(`SELECT title, price_cents FROM creations WHERE id = ?`).bind(conv.work_id).first();
+    const msgs = await env.DB.prepare(`SELECT id, sender_id, body, created_at FROM messages WHERE conversation_id = ? ORDER BY created_at ASC LIMIT 300`).bind(cm[1]).all();
+    return json({
+      conversation: {
+        id: conv.id,
+        workId: conv.work_id,
+        workTitle: work?.title || 'Work',
+        workPrice: work?.price_cents || 0,
+        buyerId: conv.buyer_id,
+        sellerId: conv.seller_id,
+        otherId,
+        otherName: other?.name || 'Creator',
+        otherColor: other?.color || '#8E8E93',
+        isBuyer: conv.buyer_id === user.sub,
+      },
+      messages: (msgs.results || []).map((r) => ({
+        id: r.id,
+        senderId: r.sender_id,
+        body: r.body,
+        createdAt: r.created_at,
+        mine: r.sender_id === user.sub,
+      })),
+    });
+  }
+
+  cm = path.match(/^\/api\/conversations\/([a-z0-9_]+)\/messages$/);
+  if (method === 'POST' && cm) {
+    const conv = await env.DB.prepare(`SELECT * FROM conversations WHERE id = ?`).bind(cm[1]).first();
+    if (!conv) return bad('Not found', 404);
+    if (conv.buyer_id !== user.sub && conv.seller_id !== user.sub) return bad('Not allowed', 403);
+    let body = {};
+    try { body = await request.json(); } catch { return bad('Bad request'); }
+    const text = cleanText(body.body, 1000);
+    if (text.length < 1) return bad('Write a message first.');
+    const id = `m${crypto.randomUUID().replace(/-/g, '').slice(0, 12)}`;
+    const now = Date.now();
+    await env.DB.prepare(`INSERT INTO messages (id, conversation_id, sender_id, body, created_at) VALUES (?, ?, ?, ?, ?)`)
+      .bind(id, cm[1], user.sub, text, now)
+      .run();
+    await env.DB.prepare(`UPDATE conversations SET last_message = ?, last_at = ?, updated_at = ? WHERE id = ?`)
+      .bind(text.slice(0, 120), now, now, cm[1])
+      .run();
+    return json({ message: { id, senderId: user.sub, body: text, createdAt: now, mine: true } });
+  }
+
+  // ---- manual orders ----
+
+  if (method === 'POST' && path === '/api/orders') {
+    let body = {};
+    try { body = await request.json(); } catch { return bad('Bad request'); }
+    const workId = cleanText(body.workId, 40);
+    const work = await env.DB.prepare(`SELECT id, author_id, title, price_cents, status FROM creations WHERE id = ?`).bind(workId).first();
+    if (!work || work.status !== 'published') return bad('Not found', 404);
+    if (work.author_id === user.sub) return bad('You made this work. It is already yours.');
+    if ((work.price_cents || 0) <= 0) return bad('This work is free to open.');
+    const existing = await env.DB.prepare(`SELECT id, status FROM orders WHERE work_id = ? AND buyer_id = ? ORDER BY created_at DESC LIMIT 1`).bind(workId, user.sub).first();
+    let orderId = existing && existing.status !== 'cancelled' ? existing.id : null;
+    if (!orderId) {
+      orderId = `ord${crypto.randomUUID().replace(/-/g, '').slice(0, 12)}`;
+      await env.DB.prepare(`INSERT INTO orders (id, work_id, buyer_id, seller_id, amount_cents, status, created_at) VALUES (?, ?, ?, ?, ?, 'pending', ?)`)
+        .bind(orderId, workId, user.sub, work.author_id, work.price_cents || 0, Date.now())
+        .run();
+    }
+    // ensure a conversation exists for this buyer/seller/work
+    const conv = await env.DB.prepare(`SELECT id FROM conversations WHERE work_id = ? AND buyer_id = ?`).bind(workId, user.sub).first();
+    let convId = conv ? conv.id : null;
+    if (!convId) {
+      convId = `cv${crypto.randomUUID().replace(/-/g, '').slice(0, 12)}`;
+      const now = Date.now();
+      await env.DB.prepare(`INSERT INTO conversations (id, work_id, buyer_id, seller_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)`)
+        .bind(convId, workId, user.sub, work.author_id, now, now)
+        .run();
+    }
+    return json({ order: { id: orderId, workId, amountCents: work.price_cents || 0, status: 'pending' }, conversationId: convId });
+  }
+
+  cm = path.match(/^\/api\/orders\/([a-z0-9_]+)\/mark-paid$/);
+  if (method === 'POST' && cm) {
+    const order = await env.DB.prepare(`SELECT * FROM orders WHERE id = ?`).bind(cm[1]).first();
+    if (!order) return bad('Not found', 404);
+    if (order.seller_id !== user.sub) return bad('Only the seller can mark this as paid.', 403);
+    if (order.status === 'paid') return json({ ok: true });
+    if (order.status !== 'pending') return bad('This order is not pending.');
+    const now = Date.now();
+    await env.DB.prepare(`UPDATE orders SET status = 'paid', paid_at = ? WHERE id = ?`).bind(now, cm[1]).run();
+    // grant file access via purchases row
+    const purchaseId = `pur${crypto.randomUUID().replace(/-/g, '').slice(0, 12)}`;
+    await env.DB.prepare(
+      `INSERT OR IGNORE INTO purchases (id, work_id, buyer_id, seller_id, amount_cents, fee_cents, currency, stripe_session_id, status, created_at, paid_at)
+       VALUES (?, ?, ?, ?, ?, 0, 'usd', ?, 'paid', ?, ?)`,
+    )
+      .bind(purchaseId, order.work_id, order.buyer_id, order.seller_id, order.amount_cents, `manual_${order.id}`, now, now)
+      .run();
+    return json({ ok: true });
+  }
+
+  if (method === 'GET' && path === '/api/orders') {
+    const rows = await env.DB.prepare(
+      `SELECT o.id, o.work_id, o.buyer_id, o.seller_id, o.amount_cents, o.status, o.created_at, o.paid_at,
+        (SELECT w.title FROM creations w WHERE w.id = o.work_id) AS work_title
+       FROM orders o
+       WHERE o.buyer_id = ? OR o.seller_id = ?
+       ORDER BY o.created_at DESC LIMIT 100`,
+    ).bind(user.sub, user.sub).all();
+    const list = [];
+    for (const r of rows.results || []) {
+      const otherId = r.buyer_id === user.sub ? r.seller_id : r.buyer_id;
+      const other = await env.DB.prepare(`SELECT name, color FROM profiles WHERE user_id = ?`).bind(otherId).first();
+      list.push({
+        id: r.id,
+        workId: r.work_id,
+        workTitle: r.work_title || 'Work',
+        amountCents: r.amount_cents || 0,
+        status: r.status,
+        buyerId: r.buyer_id,
+        sellerId: r.seller_id,
+        otherId,
+        otherName: other?.name || 'Creator',
+        otherColor: other?.color || '#8E8E93',
+        isBuyer: r.buyer_id === user.sub,
+        createdAt: r.created_at,
+        paidAt: r.paid_at,
+      });
+    }
+    return json({ orders: list });
   }
 
   return bad('Not found', 404);

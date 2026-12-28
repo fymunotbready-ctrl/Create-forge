@@ -8,6 +8,7 @@ import { useToast } from '../lib/toast';
 import { Icon } from '../components/Icons';
 import { Sheet } from '../components/Sheet';
 import { ReportSheet } from '../components/ReportSheet';
+import { ChatSheet } from '../components/ChatSheet';
 import { CategoryPill, CreatorSheet, creationSearch } from '../components/CreationSheet';
 
 interface Props {
@@ -25,6 +26,9 @@ export function Marketplace({ initialCategory, initialDetail, onPlay }: Props) {
   const [creatorId, setCreatorId] = useState<string | null>(null);
   const [reportId, setReportId] = useState<string | null>(null);
   const [buyingId, setBuyingId] = useState<string | null>(null);
+  const [chatConvId, setChatConvId] = useState<string | null>(null);
+  const [chatOrderId, setChatOrderId] = useState<string | null>(null);
+  const [chatIsSeller, setChatIsSeller] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
 
   const results = useMemo(() => {
@@ -38,6 +42,25 @@ export function Marketplace({ initialCategory, initialDetail, onPlay }: Props) {
   const isMine = !!detail && detail.authorId === store.user?.sub;
   const bought = !!detail && store.purchased.includes(detail.id);
 
+  async function messageSeller(work: Creation) {
+    if (!store.user) {
+      store.promptAuth('Message the seller', () => messageSeller(work));
+      return;
+    }
+    try {
+      const r = await api<{ conversation: { id: string } }>('/api/conversations', {
+        method: 'POST',
+        body: JSON.stringify({ workId: work.id }),
+      });
+      if (!r.conversation?.id) throw new Error('Could not open chat.');
+      setChatConvId(r.conversation.id);
+      setChatOrderId(null);
+      setChatIsSeller(false);
+    } catch (e) {
+      toast(e instanceof Error ? e.message : 'Could not open chat. Try again.');
+    }
+  }
+
   async function buy(work: Creation) {
     if (!store.user) {
       store.promptAuth('Buy this work', () => buy(work));
@@ -46,11 +69,18 @@ export function Marketplace({ initialCategory, initialDetail, onPlay }: Props) {
     if (buyingId) return;
     setBuyingId(work.id);
     try {
-      const r = await api<{ url: string }>('/api/payments/checkout', { method: 'POST', body: JSON.stringify({ workId: work.id }) });
-      if (!r.url) throw new Error('Could not start checkout.');
-      window.location.href = r.url;
+      const r = await api<{ order: { id: string }; conversationId: string }>('/api/orders', {
+        method: 'POST',
+        body: JSON.stringify({ workId: work.id }),
+      });
+      if (!r.conversationId) throw new Error('Could not start order.');
+      setChatConvId(r.conversationId);
+      setChatOrderId(r.order?.id || null);
+      setChatIsSeller(false);
+      toast('Order started. Chat with the seller to arrange payment.');
     } catch (e) {
-      toast(e instanceof Error ? e.message : 'Could not start checkout. Try again.');
+      toast(e instanceof Error ? e.message : 'Could not start order. Try again.');
+    } finally {
       setBuyingId(null);
     }
   }
@@ -288,8 +318,8 @@ export function Marketplace({ initialCategory, initialDetail, onPlay }: Props) {
                   ? bought
                     ? 'Purchased · yours to open and download'
                     : isMine
-                      ? 'Your price · buyers pay through Stripe'
-                      : 'One-time purchase · secure checkout by Stripe'
+                      ? 'Your price · buyers pay you directly'
+                      : 'Buy from the creator · pay directly (eSewa, Khalti, bank)'
                   : 'Free to open · made by a person'}
               </div>
             </div>
@@ -300,6 +330,11 @@ export function Marketplace({ initialCategory, initialDetail, onPlay }: Props) {
             ) : (
               <button className="btn primary sm" onClick={() => onPlay(detail.id)}>
                 <Icon name="play" size={15} /> Open
+              </button>
+            )}
+            {!isMine && (
+              <button className="btn soft sm" onClick={() => messageSeller(detail)}>
+                Message
               </button>
             )}
           </div>
@@ -329,6 +364,18 @@ export function Marketplace({ initialCategory, initialDetail, onPlay }: Props) {
       )}
 
       {reportId && <ReportSheet target={`creation:${reportId}`} title="Report this work" onClose={() => setReportId(null)} />}
+
+      {chatConvId && (
+        <ChatSheet
+          conversationId={chatConvId}
+          orderId={chatOrderId}
+          isSeller={chatIsSeller}
+          onClose={() => {
+            setChatConvId(null);
+            setChatOrderId(null);
+          }}
+        />
+      )}
 
       {creatorId && (
         <div className="sheet-backdrop" onClick={() => setCreatorId(null)} role="dialog" aria-modal="true">
