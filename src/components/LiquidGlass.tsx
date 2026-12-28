@@ -324,7 +324,7 @@ export function LiquidGlass({
   }, [lensOn, size, filterId, radius, bezel, strength]);
 
   const lensReady = lensOn && !!size;
-  const baseBlur = effect === 'regular' ? 9 : 2.5;
+  const baseBlur = effect === 'regular' ? 9 : 1.6;
   // Clean frosted material for engines without the lens (iPhone Safari, Firefox).
   // No url() here: Safari drops the whole value when it sees one.
   const fallbackBackdrop =

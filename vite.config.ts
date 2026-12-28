@@ -26,10 +26,11 @@ export default defineConfig({
         ],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,jpg,png,svg,webmanifest}'],
-        navigateFallback: 'index.html',
-        // Sign-in, API and legal pages must always reach the server.
-        navigateFallbackDenylist: [/^\/auth\//, /^\/api\//, /^\/privacy/, /^\/terms/],
+        // Cache only hashed build files and icons. Never precache index.html:
+        // /index.html redirects to / on Sites, and the CDN can answer that
+        // redirect with a stale copy, so the worker would keep an old app.
+        // Navigations always go to the network, so a new deploy shows at once.
+        globPatterns: ['**/*.{js,css,jpg,png,svg,webmanifest}'],
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
       },
       devOptions: { enabled: false },

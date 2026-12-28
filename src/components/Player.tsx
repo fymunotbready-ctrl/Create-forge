@@ -126,7 +126,7 @@ export function Player({ creation, onClose }: Props) {
           <span>{KIND_LABEL[creation.kind]} · by {isMine ? 'You' : creation.authorName}</span>
         </div>
         <div className="row" style={{ gap: 6 }}>
-          <button className="icon-btn sm dark" onClick={like} aria-label={liked ? 'Unlike' : 'Like'} style={{ color: liked ? '#FF5C7A' : '#fff' }}>
+          <button className="icon-btn sm dark" onClick={like} aria-label={liked ? 'Unlike' : 'Like'} style={{ color: liked ? '#FF5C7A' : undefined }}>
             <Icon name={liked ? 'heartFill' : 'heart'} size={17} />
           </button>
           <button className="icon-btn sm dark" onClick={share} aria-label="Share">
