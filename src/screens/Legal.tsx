@@ -19,7 +19,7 @@ export type { LegalKind };
 /**
  * Legal page.
  * - In the app (standalone window at /privacy or /terms) no `onBack` is given,
- *   so the header and footer link back to the CreateForge app.
+ *   so the header and footer link back to the Unslopped app.
  * - Inside the phone shell `onBack` closes the overlay.
  */
 export function LegalPage({ kind, onBack }: { kind: LegalKind; onBack?: () => void }) {
@@ -33,7 +33,7 @@ export function LegalPage({ kind, onBack }: { kind: LegalKind; onBack?: () => vo
             <Icon name="back" size={19} />
           </button>
         ) : (
-          <a className="icon-btn" href="/" aria-label="Back to CreateForge">
+          <a className="icon-btn" href="/" aria-label="Back to Unslopped">
             <Icon name="back" size={19} />
           </a>
         )}
@@ -46,7 +46,7 @@ export function LegalPage({ kind, onBack }: { kind: LegalKind; onBack?: () => vo
           {meta.heading}
         </h1>
         <p className="caption" style={{ marginTop: 8 }}>
-          Last updated {LEGAL_UPDATED} · CreateForge 1.0
+          Last updated {LEGAL_UPDATED} · Unslopped 1.0
         </p>
         <div className="legal-body">
           {sections.map((s) => (
@@ -64,7 +64,7 @@ export function LegalPage({ kind, onBack }: { kind: LegalKind; onBack?: () => vo
           </button>
         ) : (
           <a className="btn primary block" href="/" style={{ marginTop: 22, textDecoration: 'none' }}>
-            Open CreateForge
+            Open Unslopped
           </a>
         )}
       </div>

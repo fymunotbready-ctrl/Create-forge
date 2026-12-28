@@ -211,7 +211,7 @@ export function Profile({ onPlay, onEdit }: Props) {
           <div style={{ flex: 1, minWidth: 0 }}>
             <div className="h2">{me.name}</div>
             {me.username && <div className="caption" style={{ marginTop: 2 }}>@{me.username}</div>}
-            <div className="caption" style={{ marginTop: 2 }}>{store.user.email || 'Creator on CreateForge'}</div>
+            <div className="caption" style={{ marginTop: 2 }}>{store.user.email || 'Creator on Unslopped'}</div>
             <div className="meta-line" style={{ marginTop: 8 }}>
               <span><b style={{ color: 'var(--text)' }}>{compact(me.followers)}</b> followers</span>
               <span><b style={{ color: 'var(--text)' }}>{compact(likes)}</b> likes</span>
@@ -469,7 +469,7 @@ export function Profile({ onPlay, onEdit }: Props) {
             </button>
           </div>
           <p className="caption center" style={{ color: 'var(--faint)' }}>
-            CreateForge 1.0 · human-made only
+            Unslopped 1.0 · human-made only
           </p>
         </Sheet>
       )}

@@ -112,7 +112,7 @@ export function AuthSheet() {
       </form>
 
       <p className="caption center" style={{ marginTop: 14 }}>
-        {mode === 'signup' ? 'Already have an account?' : 'New to CreateForge?'}{' '}
+        {mode === 'signup' ? 'Already have an account?' : 'New to Unslopped?'}{' '}
         <button
           type="button"
           style={{ fontWeight: 650, textDecoration: 'underline' }}

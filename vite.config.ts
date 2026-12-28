@@ -9,8 +9,8 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.svg', 'apple-touch-icon.png'],
       manifest: {
-        name: 'CreateForge — Made by people, not prompts',
-        short_name: 'CreateForge',
+        name: 'Unslopped — Made by people, not prompts',
+        short_name: 'Unslopped',
         description: 'Share anything you make. A home for human-made art, stories, games, music and more. Human-made only.',
         theme_color: '#F5F5F7',
         background_color: '#F5F5F7',

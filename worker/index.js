@@ -1,4 +1,4 @@
-// CreateForge backend: email + password auth + D1 database + R2 file storage.
+// Unslopped backend: email + password auth + D1 database + R2 file storage.
 // Runs on Freebuff Sites (Cloudflare Workers). Bundled to worker.js by scripts/build-worker.mjs.
 
 const CATEGORIES = ['Art', 'Story', 'Game', 'Music', 'Video', 'Comic', 'Other'];
@@ -901,7 +901,7 @@ async function handleApi(request, env, url) {
       'line_items[0][price_data][currency]': 'usd',
       'line_items[0][price_data][unit_amount]': String(work.price_cents),
       'line_items[0][price_data][product_data][name]': work.title.slice(0, 120),
-      'line_items[0][price_data][product_data][description]': (work.tagline || 'Human-made work on CreateForge').slice(0, 200),
+      'line_items[0][price_data][product_data][description]': (work.tagline || 'Human-made work on Unslopped').slice(0, 200),
       success_url: `${origin}/?work=${encodeURIComponent(work.id)}&checkout=success&session_id={CHECKOUT_SESSION_ID}`,
       cancel_url: `${origin}/?work=${encodeURIComponent(work.id)}&checkout=cancel`,
       client_reference_id: work.id,
@@ -909,7 +909,7 @@ async function handleApi(request, env, url) {
       'metadata[work_id]': work.id,
       'metadata[buyer_id]': user.sub,
       'metadata[seller_id]': work.author_id,
-      'payment_intent_data[description]': `CreateForge: ${work.title}`.slice(0, 200),
+      'payment_intent_data[description]': `Unslopped: ${work.title}`.slice(0, 200),
       'payment_intent_data[transfer_data][destination]': seller.stripe_account_id,
       'payment_intent_data[metadata][work_id]': work.id,
     };
@@ -1054,17 +1054,17 @@ async function handleApi(request, env, url) {
         (SELECT w.price_cents FROM creations w WHERE w.id = c.work_id) AS work_price,
         (SELECT o.id FROM orders o WHERE o.work_id = c.work_id AND o.buyer_id = c.buyer_id ORDER BY o.created_at DESC LIMIT 1) AS order_id,
         (SELECT o.status FROM orders o WHERE o.work_id = c.work_id AND o.buyer_id = c.buyer_id ORDER BY o.created_at DESC LIMIT 1) AS order_status,
-        (SELECT o.amount_cents FROM orders o WHERE o.work_id = c.work_id AND o.buyer_id = c.buyer_id ORDER BY o.created_at DESC LIMIT 1) AS order_amount
+        (SELECT o.amount_cents FROM orders o WHERE o.work_id = c.work_id AND o.buyer_id = c.buyer_id ORDER BY o.created_at DESC LIMIT 1) AS order_amount,
+        op.name AS other_name, op.color AS other_color
        FROM conversations c
+       LEFT JOIN profiles op ON op.user_id = CASE WHEN c.buyer_id = ? THEN c.seller_id ELSE c.buyer_id END
        WHERE c.buyer_id = ? OR c.seller_id = ?
        ORDER BY (CASE WHEN c.last_at > 0 THEN c.last_at ELSE c.created_at END) DESC
        LIMIT 100`,
-    ).bind(user.sub, user.sub).all();
-    const list = [];
-    for (const r of rows.results || []) {
+    ).bind(user.sub, user.sub, user.sub).all();
+    const list = (rows.results || []).map((r) => {
       const otherId = r.buyer_id === user.sub ? r.seller_id : r.buyer_id;
-      const other = await env.DB.prepare(`SELECT name, color FROM profiles WHERE user_id = ?`).bind(otherId).first();
-      list.push({
+      return {
         id: r.id,
         workId: r.work_id,
         workTitle: r.work_title || 'Work',
@@ -1072,16 +1072,16 @@ async function handleApi(request, env, url) {
         buyerId: r.buyer_id,
         sellerId: r.seller_id,
         otherId,
-        otherName: other?.name || 'Creator',
-        otherColor: other?.color || '#8E8E93',
+        otherName: r.other_name || 'Creator',
+        otherColor: r.other_color || '#8E8E93',
         lastMessage: r.last_message || '',
         lastAt: r.last_at || r.created_at,
         isBuyer: r.buyer_id === user.sub,
         orderId: r.order_id || null,
         orderStatus: r.order_status || null,
         orderAmount: r.order_amount || 0,
-      });
-    }
+      };
+    });
     return json({ conversations: list });
   }
 
@@ -1205,37 +1205,6 @@ async function handleApi(request, env, url) {
       .bind(purchaseId, order.work_id, order.buyer_id, order.seller_id, order.amount_cents, `manual_${order.id}`, now, now)
       .run();
     return json({ ok: true });
-  }
-
-  if (method === 'GET' && path === '/api/orders') {
-    const rows = await env.DB.prepare(
-      `SELECT o.id, o.work_id, o.buyer_id, o.seller_id, o.amount_cents, o.status, o.created_at, o.paid_at,
-        (SELECT w.title FROM creations w WHERE w.id = o.work_id) AS work_title
-       FROM orders o
-       WHERE o.buyer_id = ? OR o.seller_id = ?
-       ORDER BY o.created_at DESC LIMIT 100`,
-    ).bind(user.sub, user.sub).all();
-    const list = [];
-    for (const r of rows.results || []) {
-      const otherId = r.buyer_id === user.sub ? r.seller_id : r.buyer_id;
-      const other = await env.DB.prepare(`SELECT name, color FROM profiles WHERE user_id = ?`).bind(otherId).first();
-      list.push({
-        id: r.id,
-        workId: r.work_id,
-        workTitle: r.work_title || 'Work',
-        amountCents: r.amount_cents || 0,
-        status: r.status,
-        buyerId: r.buyer_id,
-        sellerId: r.seller_id,
-        otherId,
-        otherName: other?.name || 'Creator',
-        otherColor: other?.color || '#8E8E93',
-        isBuyer: r.buyer_id === user.sub,
-        createdAt: r.created_at,
-        paidAt: r.paid_at,
-      });
-    }
-    return json({ orders: list });
   }
 
   return bad('Not found', 404);

@@ -44,7 +44,7 @@ export function Welcome({ mode, onGuest, onAuthed }: Props) {
   return (
     <div className="welcome">
       <div className="welcome-top">
-        <div className="wordmark">CreateForge</div>
+        <div className="wordmark">Unslopped</div>
         <button type="button" className="link" onClick={onGuest}>
           Skip for now
         </button>
@@ -130,7 +130,7 @@ export function Welcome({ mode, onGuest, onAuthed }: Props) {
       <div className="welcome-cta">
         {mode === 'login' ? (
           <p className="caption center" style={{ marginTop: 14 }}>
-            New to CreateForge?{' '}
+            New to Unslopped?{' '}
             <a href="/signup" style={{ fontWeight: 650 }}>
               Create an account
             </a>

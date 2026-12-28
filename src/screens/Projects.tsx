@@ -100,7 +100,7 @@ export function Projects({ onEdit, onPlay, onNew }: Props) {
             <p>
               {tab === 'drafts'
                 ? 'Saved drafts stay private until you publish them.'
-                : 'Upload your work and publish it to show it on CreateForge.'}
+                : 'Upload your work and publish it to show it on Unslopped.'}
             </p>
             <button className="btn sm primary" onClick={onNew}>
               <Icon name="plus" size={16} /> Upload work

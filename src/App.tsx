@@ -124,7 +124,7 @@ export default function App() {
   if (!store.ready) {
     return (
       <div className="splash">
-        <div className="wordmark">CreateForge</div>
+        <div className="wordmark">Unslopped</div>
         <div className="caption">Loading…</div>
       </div>
     );

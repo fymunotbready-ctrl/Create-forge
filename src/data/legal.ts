@@ -1,4 +1,4 @@
-// Legal content for CreateForge. Used by the in-app legal screens
+// Legal content for Unslopped. Used by the in-app legal screens
 // and by scripts/prerender-legal.mjs, which writes the public
 // /privacy and /terms pages at build time.
 
@@ -17,7 +17,7 @@ export const PRIVACY: LegalSection[] = [
   {
     heading: 'The short version',
     body: [
-      'CreateForge is a place to share work made by people. To run it, we keep your profile, your uploads and a small amount of activity data on our infrastructure. We do not sell your data and we do not show ads.',
+      'Unslopped is a place to share work made by people. To run it, we keep your profile, your uploads and a small amount of activity data on our infrastructure. We do not sell your data and we do not show ads.',
     ],
   },
   {
@@ -67,7 +67,7 @@ export const PRIVACY: LegalSection[] = [
   {
     heading: 'Children',
     body: [
-      'CreateForge is not directed at children under 13. If you see something that should not be here, use Report in the app.',
+      'Unslopped is not directed at children under 13. If you see something that should not be here, use Report in the app.',
     ],
   },
   {
@@ -93,8 +93,8 @@ export const PRIVACY: LegalSection[] = [
 
 export const TERMS: LegalSection[] = [
   {
-    heading: 'Using CreateForge',
-    body: ['By using CreateForge you agree to these terms. If you do not agree, do not use the app.'],
+    heading: 'Using Unslopped',
+    body: ['By using Unslopped you agree to these terms. If you do not agree, do not use the app.'],
   },
   {
     heading: 'Who can use it',
@@ -103,14 +103,14 @@ export const TERMS: LegalSection[] = [
   {
     heading: 'Your account',
     body: [
-      'Keep your password secure; you are responsible for what is done through your CreateForge account.',
+      'Keep your password secure; you are responsible for what is done through your Unslopped account.',
       'Do not create accounts to evade a block or a content decision.',
     ],
   },
   {
     heading: 'Your creations',
     body: [
-      'You keep ownership of what you make. By publishing, you give CreateForge permission to store, show and share your work with other people who use the app. This is a free, non-exclusive licence for running the service only.',
+      'You keep ownership of what you make. By publishing, you give Unslopped permission to store, show and share your work with other people who use the app. This is a free, non-exclusive licence for running the service only.',
       'You confirm that you made the work yourself or have the right to share it, and that it does not break anyone’s copyright, privacy or other rights.',
     ],
   },
@@ -124,7 +124,7 @@ export const TERMS: LegalSection[] = [
   {
     heading: 'Paid work and payments',
     body: [
-      'CreateForge is free to use. Creators can choose to sell a work for a price they set, from $1 to $1,000. Free work stays free.',
+      'Unslopped is free to use. Creators can choose to sell a work for a price they set, from $1 to $1,000. Free work stays free.',
       'Payments are processed by Stripe. When you buy a work, you pay the price shown plus any tax that applies, and you get access to open and download the file in the app. A fee may be taken from each sale; the fee is shown to the creator before they set a price.',
       'Creators receive payouts through Stripe and must finish Stripe’s setup before buyers can pay them. Stripe’s terms also apply to your purchase or payout.',
       'A paid work is for the buyer’s own use unless the creator says otherwise. Do not share or resell a paid file. If a purchase goes wrong, use Report in the app and email us.',
@@ -160,13 +160,13 @@ export const TERMS: LegalSection[] = [
   {
     heading: 'Disclaimer',
     body: [
-      'The app is provided “as is”, without warranties. Work is uploaded by people, not by CreateForge, and we do not promise that every file is safe or correct.',
+      'The app is provided “as is”, without warranties. Work is uploaded by people, not by Unslopped, and we do not promise that every file is safe or correct.',
     ],
   },
   {
     heading: 'Limitation of liability',
     body: [
-      'To the extent the law allows, CreateForge is not liable for indirect or incidental losses that come from using the app.',
+      'To the extent the law allows, Unslopped is not liable for indirect or incidental losses that come from using the app.',
     ],
   },
   {
@@ -181,17 +181,17 @@ export const TERMS: LegalSection[] = [
 
 export const LEGAL_META: Record<LegalKind, { title: string; heading: string; wordmark: string; description: string; path: string }> = {
   privacy: {
-    title: 'Privacy Policy — CreateForge',
+    title: 'Privacy Policy — Unslopped',
     heading: 'Privacy Policy',
     wordmark: 'Privacy',
-    description: 'How CreateForge handles your account, uploads and activity.',
+    description: 'How Unslopped handles your account, uploads and activity.',
     path: '/privacy',
   },
   terms: {
-    title: 'Terms of Service — CreateForge',
+    title: 'Terms of Service — Unslopped',
     heading: 'Terms of Service',
     wordmark: 'Terms',
-    description: 'The rules for using CreateForge and publishing human-made work.',
+    description: 'The rules for using Unslopped and publishing human-made work.',
     path: '/terms',
   },
 };

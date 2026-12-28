@@ -75,7 +75,7 @@ export function Discover({ onPlay, onOpenCreator, onGoMarket, onGoProfile, onGoU
             <a className="btn primary sm" href="/signup" style={{ height: 38, padding: '0 14px', flex: 'none' }}>Join</a>
           </div>
         )}
-        <div className="wordmark">CreateForge</div>
+        <div className="wordmark">Unslopped</div>
         <button className="icon-btn accent" onClick={onGoUpload} aria-label="Upload work">
           <Icon name="plus" size={21} />
         </button>

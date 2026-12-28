@@ -94,7 +94,7 @@ export function Marketplace({ initialCategory, initialDetail, onPlay }: Props) {
   async function share(id: string) {
     const link = `${location.origin}/?work=${id}`;
     try {
-      if (navigator.share) await navigator.share({ title: detail?.title || 'CreateForge', url: link });
+      if (navigator.share) await navigator.share({ title: detail?.title || 'Unslopped', url: link });
       else {
         await navigator.clipboard.writeText(link);
         toast('Link copied');
