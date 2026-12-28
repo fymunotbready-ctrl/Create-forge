@@ -63,7 +63,7 @@ export function Discover({ onPlay, onOpenCreator, onGoMarket, onGoProfile, onGoU
   }
 
   return (
-    <div className="scroll">
+    <div className="scroll home">
       <header className="topbar topbar-center">
         {store.user && me ? (
           <button className="avatar-btn" style={{ background: avatarBg(me.color) }} onClick={onGoProfile} aria-label="Your profile">
@@ -86,7 +86,7 @@ export function Discover({ onPlay, onOpenCreator, onGoMarket, onGoProfile, onGoU
           {greeting}, {firstName}
         </div>
         <h1 className="display">
-          What did you <em style={{ color: 'var(--pink)' }}>make</em> today?
+          What did you <em>make</em> today?
         </h1>
       </div>
 
@@ -195,7 +195,7 @@ export function Discover({ onPlay, onOpenCreator, onGoMarket, onGoProfile, onGoU
                   key={c.id}
                   className={`deck-card ${active ? 'active' : ''}`}
                   style={{
-                    transform: `translate(${k * 56}px, ${Math.abs(k) * 10}px) rotate(${k * 6}deg) scale(${1 - Math.abs(k) * 0.05})`,
+                    transform: `translate(${k * 24}px, ${Math.abs(k) * 6}px) rotate(${k * 5}deg) scale(${1 - Math.abs(k) * 0.08})`,
                     zIndex: 10 - Math.abs(k),
                   }}
                   onClick={() => setDeckIdx(i)}
@@ -298,8 +298,8 @@ export function Discover({ onPlay, onOpenCreator, onGoMarket, onGoProfile, onGoU
       )}
 
       <div className="section">
-        <div className="banner" style={{ background: 'var(--card)', border: '1px solid var(--line)' }}>
-          <div className="banner-ico" style={{ background: 'var(--accent)', color: 'var(--accent-ink)' }}>
+        <div className="banner">
+          <div className="banner-ico">
             <Icon name="plus" size={20} />
           </div>
           <div style={{ flex: 1, minWidth: 0 }}>

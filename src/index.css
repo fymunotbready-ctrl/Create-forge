@@ -3534,3 +3534,572 @@ a.btn:hover {
 .pw-toggle:active {
   background: var(--chip);
 }
+
+/* ==========================================================================
+   RESTYLE — reference music-app visual language
+   White canvas, soft grey cards, indigo ink, soft wide shadows, round pills.
+   Font: SF Pro on iOS, Inter elsewhere. Sacramento only for the app name.
+   ========================================================================== */
+
+:root {
+  --ref-bg: #ffffff;
+  --ref-soft: #f4f4f4;
+  --ref-pill: #f7f7f7;
+  --ref-text: #040404;
+  --ref-muted: #8d8d8d;
+  --ref-indigo: #2d294f;
+  --ref-active: #242069;
+  --ref-lavender: #a9a0f0;
+  --ref-radius-lg: 28px;
+  --ref-radius-sm: 20px;
+  --ref-radius-pill: 999px;
+  --ref-shadow: 0 8px 24px rgba(0, 0, 0, 0.08);
+}
+
+:root[data-theme='dark'] {
+  --ref-bg: #0b0b0f;
+  --ref-soft: #1a1a20;
+  --ref-pill: #202027;
+  --ref-text: #f5f5f7;
+  --ref-muted: #8e8e96;
+  --ref-indigo: #cfcaf7;
+  --ref-active: #a9a0f0;
+  --ref-lavender: #a9a0f0;
+  --ref-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+}
+
+/* Core light tokens follow the reference palette. */
+:root[data-theme='light'] {
+  --bg: #ffffff;
+  --bg2: #ffffff;
+  --page: #ffffff;
+  --card: #f4f4f4;
+  --card-solid: #f4f4f4;
+  --chip: #f7f7f7;
+  --line: rgba(4, 4, 4, 0.06);
+  --line2: rgba(4, 4, 4, 0.08);
+  --text: #040404;
+  --muted: #8d8d8d;
+  --faint: rgba(4, 4, 4, 0.35);
+  --accent: #2d294f;
+  --accent-ink: #ffffff;
+  --accent-text: #242069;
+  --accent-soft: rgba(45, 41, 79, 0.08);
+  --wordmark: #2d294f;
+  --pink: #2d294f;
+  --shadow: 0 8px 24px rgba(0, 0, 0, 0.08);
+  --shadow-sm: 0 8px 24px rgba(0, 0, 0, 0.08);
+  --seg-active: #ffffff;
+  --sheet-solid: #ffffff;
+}
+
+/* Indigo pill buttons with white text (forms, settings, onboarding, CTAs). */
+.btn.primary {
+  background: var(--ref-indigo);
+  color: #ffffff;
+  border: 0;
+  box-shadow: var(--ref-shadow);
+}
+
+:root[data-theme='dark'] .btn.primary {
+  color: #0b0b0f;
+}
+
+.btn.ghost {
+  border: 0;
+  background: var(--ref-pill);
+  color: var(--ref-indigo);
+}
+
+.icon-btn,
+.glass-icon {
+  background: var(--ref-pill);
+  border: 0;
+  color: var(--ref-indigo);
+  box-shadow: var(--ref-shadow);
+}
+
+.icon-btn.accent {
+  background: var(--ref-pill);
+  color: var(--ref-indigo);
+  box-shadow: var(--ref-shadow);
+}
+
+.play-fab {
+  background: var(--ref-indigo);
+  color: #ffffff;
+  box-shadow: var(--ref-shadow);
+}
+
+/* ============ White fade behind the floating nav ============ */
+
+.screen::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 96px;
+  z-index: 40;
+  pointer-events: none;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0) 0%, rgba(255, 255, 255, 0.92) 68%, #ffffff 100%);
+}
+
+:root[data-theme='dark'] .screen::after {
+  background: linear-gradient(180deg, rgba(11, 11, 15, 0) 0%, rgba(11, 11, 15, 0.92) 68%, #0b0b0f 100%);
+}
+
+/* ============ HOME SCREEN ============ */
+
+.home.scroll {
+  padding: 8px 16px 128px;
+}
+
+/* Header: 48 round avatar + indigo dot, script app name centered, 48 round button. */
+.home .topbar {
+  padding: 8px 0 14px;
+  min-height: 58px;
+}
+
+.home .avatar-btn {
+  width: 48px;
+  height: 48px;
+  font-size: 14px;
+  border: 0;
+  box-shadow: var(--ref-shadow);
+}
+
+.home .avatar-btn::after {
+  inset: auto;
+  right: -1px;
+  bottom: -1px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--ref-indigo);
+  border: 2px solid var(--ref-bg);
+}
+
+.home .wordmark {
+  font-family: 'Sacramento', cursive;
+  font-size: 34px;
+  color: var(--ref-indigo);
+  padding: 0 8px 4px;
+}
+
+.home .icon-btn.accent {
+  width: 48px;
+  height: 48px;
+  background: var(--ref-pill);
+  color: var(--ref-indigo);
+  border: 0;
+  box-shadow: var(--ref-shadow);
+}
+
+.home .topbar .pill.accent {
+  min-height: 40px;
+  padding: 0 16px;
+  background: var(--ref-pill);
+  color: var(--ref-indigo);
+  border: 0;
+  box-shadow: var(--ref-shadow);
+}
+
+/* Featured header: 13 grey caps label + 19 bold title. */
+.home .intro {
+  padding: 2px 0 14px;
+}
+
+.home .intro .label {
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ref-muted);
+}
+
+.home .intro .display {
+  margin-top: 6px;
+  font-size: 19px;
+  line-height: 1.25;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--ref-text);
+}
+
+.home .intro .display em {
+  font-family: inherit;
+  font-style: normal;
+  font-weight: 700;
+  font-size: 1em;
+  letter-spacing: inherit;
+  color: var(--ref-indigo);
+}
+
+/* Featured card: 268 x 146, title top-left, 2-line text bottom-left, 40 glass play. */
+.home .hero-card {
+  width: 268px;
+  max-width: 100%;
+  height: 146px;
+  aspect-ratio: auto;
+  max-height: none;
+  border-radius: var(--ref-radius-sm);
+  box-shadow: var(--ref-shadow);
+}
+
+.home .hero-shade {
+  background: linear-gradient(
+    180deg,
+    rgba(4, 4, 4, 0.38) 0%,
+    rgba(4, 4, 4, 0) 40%,
+    rgba(4, 4, 4, 0.66) 100%
+  );
+}
+
+.home .hero-top {
+  top: 12px;
+  left: 12px;
+  right: 12px;
+  justify-content: flex-end;
+}
+
+.home .hero-top .pill {
+  display: none;
+}
+
+.home .hero-top .glass-icon {
+  width: 36px;
+  height: 36px;
+  background: rgba(255, 255, 255, 0.28);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  color: #ffffff;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.14);
+}
+
+.home .hero-by,
+.home .hero-stats {
+  display: none;
+}
+
+.home .hero-info {
+  inset: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 12px;
+  display: block;
+  color: #ffffff;
+}
+
+.home .hero-title {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  right: 54px;
+  margin: 0;
+  font-size: 17px;
+  line-height: 1.15;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: #ffffff;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.home .hero-tag {
+  position: absolute;
+  left: 12px;
+  right: 60px;
+  bottom: 12px;
+  font-size: 12px;
+  line-height: 1.3;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.92);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.home .hero-foot {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  margin: 0;
+  width: auto;
+}
+
+.home .play-fab {
+  width: 40px;
+  height: 40px;
+  background: rgba(255, 255, 255, 0.28);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  color: #ffffff;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.14);
+}
+
+/* Category pills. */
+.home .chips {
+  margin: 16px -16px 0;
+  padding: 2px 16px 4px;
+  gap: 8px;
+  scroll-snap-type: x proximity;
+}
+
+.home .chip {
+  min-height: 40px;
+  padding: 0 16px;
+  border-radius: 999px;
+  background: var(--ref-pill);
+  color: var(--ref-muted);
+  border: 0;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.04);
+  font-size: 13px;
+  font-weight: 600;
+  scroll-snap-align: start;
+}
+
+.home .chip:active {
+  transform: scale(0.97);
+}
+
+.home .chip.active {
+  background: var(--ref-indigo);
+  color: #ffffff;
+  box-shadow: var(--ref-shadow);
+}
+
+:root[data-theme='dark'] .home .chip.active {
+  color: #0b0b0f;
+}
+
+/* Section headings: 15 semibold indigo caps. */
+.home .section {
+  margin-top: 24px;
+}
+
+.home .section-head {
+  margin-bottom: 12px;
+  align-items: center;
+}
+
+.home .section-head .label {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ref-muted);
+}
+
+.home .section-head .h2 {
+  margin-top: 3px;
+  font-size: 15px;
+  line-height: 1.2;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ref-indigo);
+}
+
+.home .link {
+  color: var(--ref-muted);
+}
+
+/* Fanned stack: front card 174 square, behind cards smaller and rotated. */
+.home .deck {
+  height: 204px;
+  margin: 0 -16px;
+}
+
+.home .deck-card {
+  top: 10px;
+  width: 174px;
+  height: 174px;
+  margin-left: -87px;
+  border-radius: var(--ref-radius-lg);
+  box-shadow: var(--ref-shadow);
+}
+
+.home .deck-card:not(.active) {
+  filter: none;
+  opacity: 0.94;
+}
+
+.home .deck-card.active {
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.16);
+}
+
+.home .deck-info {
+  margin-top: 10px;
+  gap: 4px;
+}
+
+.home .deck-info .h3 {
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--ref-text);
+}
+
+.home .deck-info .caption {
+  font-size: 13px;
+  color: var(--ref-muted);
+}
+
+.home .deck-actions {
+  margin-top: 10px;
+  gap: 8px;
+}
+
+.home .deck-actions .icon-btn {
+  width: 36px;
+  height: 36px;
+  background: var(--ref-pill);
+  color: var(--ref-indigo);
+  border: 0;
+  box-shadow: none;
+}
+
+.home .deck-actions .btn.primary {
+  min-height: 36px;
+  padding: 0 16px;
+  font-size: 13px;
+  border-radius: 999px;
+  box-shadow: none;
+}
+
+/* Media cards: 174 wide, glass label chip top-left, bottom fades to white. */
+.home .hscroll {
+  gap: 12px;
+  margin: 0 -16px;
+  padding: 2px 16px 8px;
+  scroll-snap-type: x mandatory;
+}
+
+.home .poster {
+  width: 174px;
+}
+
+.home .poster-img {
+  width: 174px;
+  height: 204px;
+  border-radius: var(--ref-radius-sm);
+  box-shadow: var(--ref-shadow);
+}
+
+.home .poster-img::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0) 55%, rgba(255, 255, 255, 0.95) 100%);
+}
+
+.home .poster-price {
+  z-index: 2;
+  top: 10px;
+  left: 10px;
+  background: rgba(255, 255, 255, 0.35);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.6);
+  color: var(--ref-indigo);
+  box-shadow: none;
+}
+
+.home .poster-title {
+  margin-top: 10px;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ref-text);
+}
+
+.home .poster-sub {
+  font-size: 12px;
+  color: var(--ref-muted);
+}
+
+/* Creators: round avatar with a thick coloured ring. */
+.home .creator-row {
+  gap: 16px;
+  margin: 0 -16px;
+  padding: 4px 16px 8px;
+  scroll-snap-type: x proximity;
+}
+
+.home .creator-pill {
+  width: 72px;
+  font-size: 12px;
+  color: var(--ref-muted);
+  scroll-snap-align: start;
+}
+
+.home .creator-pill .avatar {
+  width: 72px;
+  height: 72px;
+  font-size: 20px;
+  border: 3px solid var(--ref-bg);
+  box-shadow: 0 0 0 2.5px var(--ref-lavender), var(--ref-shadow);
+}
+
+/* Banner as a soft card. */
+.home .banner {
+  background: var(--ref-soft) !important;
+  border: 0 !important;
+  border-radius: var(--ref-radius-lg);
+  padding: 16px;
+  box-shadow: var(--ref-shadow);
+}
+
+.home .banner-ico {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: var(--ref-indigo) !important;
+  color: #ffffff !important;
+}
+
+.home .banner .h3 {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--ref-text);
+}
+
+.home .banner .caption {
+  color: var(--ref-muted);
+}
+
+.home .banner .btn.primary {
+  min-height: 40px;
+  padding: 0 18px;
+  box-shadow: none;
+}
+
+/* Empty and error cards. */
+.home .empty {
+  background: var(--ref-soft);
+  border: 0;
+  border-radius: var(--ref-radius-lg);
+  box-shadow: var(--ref-shadow);
+}
+
+/* Press scale 0.97 on the home screen. */
+.home .icon-btn:active,
+.home .glass-icon:active,
+.home .play-fab:active {
+  transform: scale(0.97);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home .hscroll,
+  .home .chips,
+  .home .creator-row {
+    scroll-snap-type: none;
+  }
+}
