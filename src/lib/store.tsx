@@ -22,7 +22,7 @@ export interface StoreValue {
   toggleLike: (id: string) => Promise<void>;
   toggleFollow: (authorId: string) => Promise<void>;
   addView: (id: string) => void;
-  updateProfile: (patch: { name: string; bio: string }) => Promise<void>;
+  updateProfile: (patch: { name: string; bio: string; username?: string }) => Promise<void>;
   submitReport: (target: string, reason: string, details: string) => Promise<void>;
   toggleTheme: () => void;
   setAccent: (accent: AccentId) => void;
@@ -179,9 +179,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     api(`/api/works/${id}/view`, { method: 'POST' }).catch(() => {});
   }, []);
 
-  const updateProfile = useCallback(async (patch: { name: string; bio: string }) => {
-    await api('/api/profile', { method: 'POST', body: JSON.stringify(patch) });
-    setProfile((p) => (p ? { ...p, name: patch.name.trim(), bio: patch.bio.trim() } : p));
+  const updateProfile = useCallback(async (patch: { name: string; bio: string; username?: string }) => {
+    const r = await api<{ profile?: CreatorProfile }>('/api/profile', { method: 'POST', body: JSON.stringify(patch) });
+    if (r && r.profile) setProfile(r.profile);
+    else setProfile((p) => (p ? { ...p, name: patch.name.trim(), bio: patch.bio.trim(), username: patch.username !== undefined ? patch.username.trim().toLowerCase().replace(/^@+/, '') : p.username } : p));
     await refresh();
   }, [refresh]);
 

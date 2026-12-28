@@ -31,6 +31,7 @@ export interface CreatorProfile {
   name: string;
   bio: string;
   color: string;
+  username?: string;
   followers: number;
   following: number;
 }

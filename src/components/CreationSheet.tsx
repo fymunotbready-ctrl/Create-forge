@@ -85,6 +85,7 @@ export function CreatorSheet({ authorId, onClose, onOpen, onPlay }: CreatorSheet
           </div>
           <div>
             <div className="h2">{name}</div>
+            {profile.username && <div className="caption" style={{ marginTop: 2 }}>@{profile.username}</div>}
             <div className="caption" style={{ marginTop: 3 }}>
               {compact(Math.max(0, followers))} {followers === 1 ? 'follower' : 'followers'} · {works.length} {works.length === 1 ? 'work' : 'works'}
             </div>

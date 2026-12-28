@@ -97,6 +97,7 @@ const COLUMN_MIGRATIONS = [
   ['profiles', 'stripe_account_id', `ALTER TABLE profiles ADD COLUMN stripe_account_id TEXT`],
   ['profiles', 'stripe_charges_enabled', `ALTER TABLE profiles ADD COLUMN stripe_charges_enabled INTEGER NOT NULL DEFAULT 0`],
   ['profiles', 'stripe_payouts_enabled', `ALTER TABLE profiles ADD COLUMN stripe_payouts_enabled INTEGER NOT NULL DEFAULT 0`],
+  ['profiles', 'username', `ALTER TABLE profiles ADD COLUMN username TEXT`],
 ];
 
 const schemaPromises = new WeakMap();
@@ -314,7 +315,7 @@ async function ensureProfile(env, user) {
 
 async function readProfile(env, sub) {
   return env.DB.prepare(
-    `SELECT p.user_id, p.name, p.bio, p.color, p.email,
+    `SELECT p.user_id, p.name, p.bio, p.color, p.email, p.username,
       (SELECT COUNT(*) FROM follows f WHERE f.author_id = p.user_id) AS followers,
       (SELECT COUNT(*) FROM follows f WHERE f.follower_id = p.user_id) AS following_count
      FROM profiles p WHERE p.user_id = ?`,
@@ -330,6 +331,7 @@ function toProfile(row) {
     name: row.name,
     bio: row.bio || '',
     color: row.color,
+    username: row.username || '',
     followers: row.followers || 0,
     following: row.following_count || 0,
   };
@@ -756,7 +758,7 @@ async function handleApi(request, env, url) {
     await ensureProfile(env, user);
     const [profileRow, mine, likes, follows, bought] = await env.DB.batch([
       env.DB.prepare(
-        `SELECT p.user_id, p.name, p.bio, p.color,
+        `SELECT p.user_id, p.name, p.bio, p.color, p.username,
           (SELECT COUNT(*) FROM follows f WHERE f.author_id = p.user_id) AS followers,
           (SELECT COUNT(*) FROM follows f WHERE f.follower_id = p.user_id) AS following_count
          FROM profiles p WHERE p.user_id = ?`,
@@ -922,7 +924,24 @@ async function handleApi(request, env, url) {
     const name = cleanText(body.name, 32);
     const bio = cleanText(body.bio, 160);
     if (name.length < 2) return bad('Your name needs at least 2 characters.');
-    await env.DB.prepare(`UPDATE profiles SET name = ?, bio = ? WHERE user_id = ?`).bind(name, bio, user.sub).run();
+    // Optional unique @username (3-20 chars, letters, numbers, underscore).
+    let username = null;
+    if (body.username !== undefined && body.username !== null) {
+      const raw = String(body.username).trim().toLowerCase().replace(/^@+/, '');
+      if (raw === '') {
+        username = '';
+      } else {
+        if (!/^[a-z0-9_]{3,20}$/.test(raw)) return bad('Username: 3 to 20 letters, numbers or underscores.');
+        const taken = await env.DB.prepare(`SELECT user_id FROM profiles WHERE username = ? AND user_id != ?`).bind(raw, user.sub).first();
+        if (taken) return bad('That username is taken. Try another.');
+        username = raw;
+      }
+    }
+    if (username === null) {
+      await env.DB.prepare(`UPDATE profiles SET name = ?, bio = ? WHERE user_id = ?`).bind(name, bio, user.sub).run();
+    } else {
+      await env.DB.prepare(`UPDATE profiles SET name = ?, bio = ?, username = ? WHERE user_id = ?`).bind(name, bio, username, user.sub).run();
+    }
     return json({ profile: toProfile(await readProfile(env, user.sub)) });
   }
 

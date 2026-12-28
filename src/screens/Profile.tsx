@@ -71,6 +71,7 @@ export function Profile({ onPlay, onEdit }: Props) {
   const [pwSaving, setPwSaving] = useState(false);
   const [draftName, setDraftName] = useState('');
   const [draftBio, setDraftBio] = useState('');
+  const [draftUsername, setDraftUsername] = useState('');
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [payStatus, setPayStatus] = useState<PayStatus | null>(null);
@@ -127,6 +128,7 @@ export function Profile({ onPlay, onEdit }: Props) {
   function openEdit() {
     setDraftName(me?.name ?? '');
     setDraftBio(me?.bio ?? '');
+    setDraftUsername(me?.username ?? '');
     setErr(null);
     setSheet('edit');
   }
@@ -150,10 +152,15 @@ export function Profile({ onPlay, onEdit }: Props) {
       setErr('Your name needs at least 2 characters.');
       return;
     }
+    const u = draftUsername.trim().toLowerCase().replace(/^@+/, '');
+    if (u && !/^[a-z0-9_]{3,20}$/.test(u)) {
+      setErr('Username: 3 to 20 letters, numbers or underscores.');
+      return;
+    }
     setSaving(true);
     setErr(null);
     try {
-      await store.updateProfile({ name: draftName, bio: draftBio });
+      await store.updateProfile({ name: draftName, bio: draftBio, username: u });
       setSheet(null);
       toast('Profile updated');
     } catch (e) {
@@ -169,8 +176,8 @@ export function Profile({ onPlay, onEdit }: Props) {
         <header className="topbar topbar-center">
           <span />
           <div className="wordmark">Profile</div>
-          <button className="icon-btn" onClick={() => setSheet('settings')} aria-label="Settings">
-            <Icon name="settings" size={18} />
+          <button className="icon-btn" onClick={store.toggleTheme} aria-label="Toggle dark mode">
+            <Icon name={store.theme === 'dark' ? 'moon' : 'sun'} size={18} />
           </button>
         </header>
         <div className="intro">
@@ -184,6 +191,7 @@ export function Profile({ onPlay, onEdit }: Props) {
           </div>
           <div style={{ flex: 1, minWidth: 0 }}>
             <div className="h2">{me.name}</div>
+            {me.username && <div className="caption" style={{ marginTop: 2 }}>@{me.username}</div>}
             <div className="caption" style={{ marginTop: 2 }}>{store.user.email || 'Creator on CreateForge'}</div>
             <div className="meta-line" style={{ marginTop: 8 }}>
               <span><b style={{ color: 'var(--text)' }}>{compact(me.followers)}</b> followers</span>
@@ -281,7 +289,7 @@ export function Profile({ onPlay, onEdit }: Props) {
             </button>
             <button className="list-row" onClick={() => setSheet('settings')}>
               <span className="ico"><Icon name="settings" size={18} /></span>
-              <span className="grow">Settings<small>{store.theme === 'dark' ? 'Dark' : 'Light'} mode · report · legal</small></span>
+              <span className="grow">App settings<small>Theme, accent color, payouts, legal</small></span>
               <span className="trail"><Icon name="chevron" size={16} /></span>
             </button>
             <button className="list-row" onClick={signOutEverywhere}>
@@ -301,15 +309,19 @@ export function Profile({ onPlay, onEdit }: Props) {
               <Icon name="close" size={19} />
             </button>
           </div>
+          <div className="label" style={{ margin: '2px 4px 8px' }}>Appearance</div>
           <div className="list" style={{ marginBottom: 14 }}>
             <div className="list-row">
               <span className="ico"><Icon name={store.theme === 'dark' ? 'moon' : 'sun'} size={18} /></span>
               <span className="grow">Dark mode<small>{store.theme === 'dark' ? 'On — true black' : 'Off — soft white'}</small></span>
               <Toggle on={store.theme === 'dark'} onChange={store.toggleTheme} label="Dark mode" />
             </div>
+          </div>
+          <div className="label" style={{ margin: '2px 4px 8px' }}>Account</div>
+          <div className="list" style={{ marginBottom: 14 }}>
             <div className="list-row">
               <span className="ico"><Icon name="user" size={18} /></span>
-              <span className="grow">Signed in<small>{store.user.email || me.name}</small></span>
+              <span className="grow">Signed in as<small>{store.user.email || me.name}</small></span>
               <span className="trail">Email</span>
             </div>
           </div>
@@ -452,6 +464,18 @@ export function Profile({ onPlay, onEdit }: Props) {
               placeholder="Your name"
               disabled={saving}
             />
+          </label>
+          <label className="field">
+            <span>Username</span>
+            <input
+              className="input"
+              value={draftUsername}
+              onChange={(e) => setDraftUsername(e.target.value)}
+              maxLength={20}
+              placeholder="your_handle"
+              disabled={saving}
+            />
+            <span className="caption" style={{ display: 'block', marginTop: 6 }}>3 to 20 letters, numbers or underscores. Leave empty to skip.</span>
           </label>
           <label className="field">
             <span>Bio</span>
