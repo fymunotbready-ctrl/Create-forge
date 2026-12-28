@@ -33,7 +33,7 @@ export const PRIVACY: LegalSection[] = [
       'Profile: display name, bio and a default avatar colour.',
       'Your work: the files you upload, cover images, titles, descriptions, categories, publish status and the date you uploaded or changed them.',
       'Activity: likes, follows, view counts and the reports you send.',
-      'Settings: your light or dark mode choice, kept in your browser’s local storage only.',
+      'Settings: your light or dark mode and accent color choices, kept in your browser’s local storage only.',
     ],
   },
   {

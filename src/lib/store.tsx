@@ -1,11 +1,13 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Creation, CreatorProfile, SessionUser } from '../types';
 import { api } from './api';
+import { ACCENT_KEY, loadAccent, type AccentId } from './accents';
 
 const THEME_KEY = 'cf_theme';
 
 export interface StoreValue {
   theme: 'dark' | 'light';
+  accent: AccentId;
   user: SessionUser | null;
   profile: CreatorProfile | null;
   creations: Creation[];
@@ -21,6 +23,7 @@ export interface StoreValue {
   updateProfile: (patch: { name: string; bio: string }) => Promise<void>;
   submitReport: (target: string, reason: string, details: string) => Promise<void>;
   toggleTheme: () => void;
+  setAccent: (accent: AccentId) => void;
   /** Guest gate: ask the visitor to sign in, then run the action they wanted. */
   authGate: { reason: string; after: (() => void) | null } | null;
   promptAuth: (reason: string, after?: () => void) => void;
@@ -51,6 +54,7 @@ function loadTheme(): 'dark' | 'light' {
 
 export function StoreProvider({ children }: { children: ReactNode }) {
   const [theme, setTheme] = useState<'dark' | 'light'>(loadTheme);
+  const [accent, setAccent] = useState<AccentId>(loadAccent);
   const [user, setUser] = useState<SessionUser | null>(null);
   const [profile, setProfile] = useState<CreatorProfile | null>(null);
   const [works, setWorks] = useState<Creation[]>([]);
@@ -72,6 +76,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       /* ignore */
     }
   }, [theme]);
+
+  useEffect(() => {
+    document.documentElement.dataset.accent = accent;
+    try {
+      localStorage.setItem(ACCENT_KEY, accent);
+    } catch {
+      /* ignore */
+    }
+  }, [accent]);
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -205,6 +218,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const value = useMemo<StoreValue>(
     () => ({
       theme,
+      accent,
       user,
       profile,
       creations: works,
@@ -220,13 +234,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       updateProfile,
       submitReport,
       toggleTheme: () => setTheme((t) => (t === 'dark' ? 'light' : 'dark')),
+      setAccent,
       authGate,
       promptAuth,
       closeAuthGate,
       signIn,
       signUp,
     }),
-    [theme, user, profile, works, liked, following, ready, loading, error, refresh, toggleLike, toggleFollow, addView, updateProfile, submitReport, authGate, promptAuth, closeAuthGate, signIn, signUp],
+    [theme, accent, user, profile, works, liked, following, ready, loading, error, refresh, toggleLike, toggleFollow, addView, updateProfile, submitReport, authGate, promptAuth, closeAuthGate, signIn, signUp],
   );
 
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;

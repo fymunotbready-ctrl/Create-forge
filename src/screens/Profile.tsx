@@ -1,5 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type CSSProperties } from 'react';
 import { KIND_LABEL, coverFor } from '../types';
+import { ACCENTS } from '../lib/accents';
 import { avatarBg, compact, initials } from '../lib/format';
 import { api, signOutEverywhere } from '../lib/api';
 import { useStore } from '../lib/store';
@@ -269,6 +270,34 @@ export function Profile({ onPlay, onEdit }: Props) {
               <span className="ico"><Icon name="user" size={18} /></span>
               <span className="grow">Signed in<small>{store.user.email || me.name}</small></span>
               <span className="trail">Email</span>
+            </div>
+          </div>
+          <div className="list" style={{ marginBottom: 14 }}>
+            <div className="list-row">
+              <span className="ico"><Icon name="sparkle" size={18} /></span>
+              <span className="grow">
+                Accent color
+                <small>{ACCENTS.find((a) => a.id === store.accent)?.label ?? 'Pink'} — logo, likes and dock</small>
+              </span>
+            </div>
+            <div className="acc-swatches" role="radiogroup" aria-label="Accent color">
+              {ACCENTS.map((a) => {
+                const on = store.accent === a.id;
+                const color = store.theme === 'dark' ? a.dark : a.light;
+                return (
+                  <button
+                    key={a.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={on}
+                    aria-label={a.label}
+                    title={a.label}
+                    className={`acc-swatch${on ? ' on' : ''}`}
+                    style={{ background: color, '--sw': color } as CSSProperties}
+                    onClick={() => store.setAccent(a.id)}
+                  />
+                );
+              })}
             </div>
           </div>
           <div className="list" style={{ marginBottom: 16 }}>

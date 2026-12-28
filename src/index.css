@@ -3555,11 +3555,15 @@ a.btn:hover {
   --ref-text: #1d1d1f;
   --ref-muted: #6e6e73;
   --ref-faint: rgba(29, 29, 31, 0.32);
-  --ref-indigo: #ff2d55;
+  --acc-rgb: 255, 45, 85;
+  --acc-main: #ff2d55;
+  --acc-ink: #ff2d55;
+  --acc-on: #ffffff;
+  --ref-indigo: var(--acc-main);
   --ref-indigo-deep: #1d1d1f;
-  --ref-active: #ff2d55;
-  --ref-lavender: rgba(255, 45, 85, 0.42);
-  --ref-tint: rgba(255, 45, 85, 0.1);
+  --ref-active: var(--acc-main);
+  --ref-lavender: rgba(var(--acc-rgb), 0.42);
+  --ref-tint: rgba(var(--acc-rgb), 0.1);
   --ref-line: rgba(0, 0, 0, 0.08);
   --ref-line2: rgba(0, 0, 0, 0.12);
   --ref-radius-lg: 28px;
@@ -3591,11 +3595,15 @@ a.btn:hover {
   --ref-text: #f5f5f7;
   --ref-muted: #8e8e93;
   --ref-faint: rgba(235, 235, 245, 0.3);
-  --ref-indigo: #ff375f;
+  --acc-rgb: 255, 55, 95;
+  --acc-main: #ff375f;
+  --acc-ink: #ff375f;
+  --acc-on: #ffffff;
+  --ref-indigo: var(--acc-main);
   --ref-indigo-deep: #f5f5f7;
-  --ref-active: #ff375f;
-  --ref-lavender: rgba(255, 55, 95, 0.5);
-  --ref-tint: rgba(255, 55, 95, 0.15);
+  --ref-active: var(--acc-main);
+  --ref-lavender: rgba(var(--acc-rgb), 0.5);
+  --ref-tint: rgba(var(--acc-rgb), 0.15);
   --ref-line: rgba(255, 255, 255, 0.08);
   --ref-line2: rgba(255, 255, 255, 0.13);
   --ref-shadow: 0 12px 30px rgba(0, 0, 0, 0.65), 0 2px 6px rgba(0, 0, 0, 0.4);
@@ -3629,13 +3637,13 @@ a.btn:hover {
   --text: #1d1d1f;
   --muted: #6e6e73;
   --faint: rgba(29, 29, 31, 0.32);
-  --accent: #ff2d55;
+  --accent: var(--acc-main);
   --accent-ink: #ffffff;
-  --accent-text: #ff2d55;
-  --accent-soft: rgba(255, 45, 85, 0.1);
-  --wordmark: #ff2d55;
-  --accent-glow: rgba(255, 45, 85, 0.28);
-  --pink: #ff2d55;
+  --accent-text: var(--acc-ink);
+  --accent-soft: rgba(var(--acc-rgb), 0.1);
+  --wordmark: var(--acc-ink);
+  --accent-glow: rgba(var(--acc-rgb), 0.28);
+  --pink: var(--acc-ink);
   --shadow: var(--ref-shadow);
   --shadow-sm: var(--ref-shadow-sm);
   --seg-active: #ffffff;
@@ -3655,13 +3663,13 @@ a.btn:hover {
   --text: #f5f5f7;
   --muted: #8e8e93;
   --faint: rgba(235, 235, 245, 0.3);
-  --accent: #ff375f;
-  --accent-ink: #ffffff;
-  --accent-text: #ff375f;
-  --accent-soft: rgba(255, 55, 95, 0.15);
-  --wordmark: #ff375f;
-  --accent-glow: rgba(255, 55, 95, 0.35);
-  --pink: #ff375f;
+  --accent: var(--acc-main);
+  --accent-ink: var(--acc-on);
+  --accent-text: var(--acc-main);
+  --accent-soft: rgba(var(--acc-rgb), 0.15);
+  --wordmark: var(--acc-main);
+  --accent-glow: rgba(var(--acc-rgb), 0.35);
+  --pink: var(--acc-main);
   --shadow: var(--ref-shadow);
   --shadow-sm: var(--ref-shadow-sm);
   --seg-active: #3a3a3c;
@@ -4618,17 +4626,17 @@ body {
   left: 6px;
   width: calc((100% - 12px) / 5);
   border-radius: 999px;
-  background: linear-gradient(180deg, #ff375f 0%, #ff2d55 100%);
+  background: linear-gradient(180deg, var(--ref-indigo) 0%, var(--accent) 100%);
   box-shadow:
-    0 8px 20px rgba(255, 45, 85, 0.42),
+    0 8px 20px var(--ref-lavender),
     inset 0 1px 0 rgba(255, 255, 255, 0.36);
   transform: translate3d(calc(var(--dock-i, 0) * 100%), 0, 0) scale(0.86);
 }
 
 :root[data-theme='dark'] .nav.lg .dock-drop {
-  background: linear-gradient(180deg, #ff375f 0%, #ff2d55 100%);
+  background: linear-gradient(180deg, var(--ref-indigo) 0%, var(--accent) 100%);
   box-shadow:
-    0 8px 22px rgba(255, 55, 95, 0.5),
+    0 8px 22px var(--ref-lavender),
     inset 0 1px 0 rgba(255, 255, 255, 0.3);
 }
 
@@ -4761,4 +4769,114 @@ body {
   body {
     background: var(--ref-bg);
   }
+}
+
+/* ============ Accent color choices — Apple UIKit system colors only ============ */
+
+:root[data-accent='red'] {
+  --acc-rgb: 255, 59, 48;
+  --acc-main: #ff3b30;
+  --acc-ink: #d70015;
+}
+
+:root[data-theme='dark'][data-accent='red'] {
+  --acc-rgb: 255, 69, 58;
+  --acc-main: #ff453a;
+  --acc-ink: #ff453a;
+}
+
+:root[data-accent='orange'] {
+  --acc-rgb: 255, 149, 0;
+  --acc-main: #ff9500;
+  --acc-ink: #c93400;
+}
+
+:root[data-theme='dark'][data-accent='orange'] {
+  --acc-rgb: 255, 159, 10;
+  --acc-main: #ff9f0a;
+  --acc-ink: #ff9f0a;
+  --acc-on: #1d1d1f;
+}
+
+:root[data-accent='green'] {
+  --acc-rgb: 52, 199, 89;
+  --acc-main: #34c759;
+  --acc-ink: #248a3d;
+}
+
+:root[data-theme='dark'][data-accent='green'] {
+  --acc-rgb: 48, 209, 88;
+  --acc-main: #30d158;
+  --acc-ink: #30d158;
+  --acc-on: #1d1d1f;
+}
+
+:root[data-accent='teal'] {
+  --acc-rgb: 48, 176, 199;
+  --acc-main: #30b0c7;
+  --acc-ink: #008299;
+}
+
+:root[data-theme='dark'][data-accent='teal'] {
+  --acc-rgb: 64, 200, 224;
+  --acc-main: #40c8e0;
+  --acc-ink: #40c8e0;
+  --acc-on: #1d1d1f;
+}
+
+:root[data-accent='blue'] {
+  --acc-rgb: 0, 122, 255;
+  --acc-main: #007aff;
+  --acc-ink: #0040dd;
+}
+
+:root[data-theme='dark'][data-accent='blue'] {
+  --acc-rgb: 10, 132, 255;
+  --acc-main: #0a84ff;
+  --acc-ink: #0a84ff;
+}
+
+:root[data-accent='purple'] {
+  --acc-rgb: 175, 82, 222;
+  --acc-main: #af52de;
+  --acc-ink: #8944ab;
+}
+
+:root[data-theme='dark'][data-accent='purple'] {
+  --acc-rgb: 191, 90, 242;
+  --acc-main: #bf5af2;
+  --acc-ink: #bf5af2;
+}
+
+.acc-swatches {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 14px 18px 16px;
+}
+
+.acc-swatch {
+  appearance: none;
+  -webkit-appearance: none;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  transition: transform 0.16s ease, box-shadow 0.16s ease;
+}
+
+.acc-swatch:active {
+  transform: scale(0.9);
+}
+
+.acc-swatch.on {
+  box-shadow: 0 0 0 2.5px var(--ref-surface), 0 0 0 4.5px var(--sw);
+}
+
+.acc-swatch:focus-visible {
+  outline: 2px solid var(--sw);
+  outline-offset: 3px;
 }
