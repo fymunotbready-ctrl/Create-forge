@@ -1,0 +1,687 @@
+// CreateForge backend: email + password auth + D1 database + R2 file storage.
+// Runs on Freebuff Sites (Cloudflare Workers). Bundled to worker.js by scripts/build-worker.mjs.
+
+const CATEGORIES = ['Art', 'Story', 'Game', 'Music', 'Video', 'Comic', 'Other'];
+const COLORS = ['#7C5CFF', '#FF5C7A', '#00C2A8', '#F59E0B', '#3B82F6', '#EC4899', '#10B981', '#8B5CF6', '#F97316', '#06B6D4'];
+const MAX_COVER = 8 * 1024 * 1024;
+const MAX_FILE = 40 * 1024 * 1024;
+const ID_RE = /^[a-z0-9_]{6,40}$/;
+const SESSION_DAYS = 30;
+
+const SCHEMA = [
+  `CREATE TABLE IF NOT EXISTS profiles (
+    user_id TEXT PRIMARY KEY,
+    email TEXT NOT NULL UNIQUE,
+    password_hash TEXT NOT NULL,
+    name TEXT NOT NULL DEFAULT 'Creator',
+    bio TEXT NOT NULL DEFAULT '',
+    color TEXT NOT NULL DEFAULT '#8E8E93',
+    created_at INTEGER NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS sessions (
+    token TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    expires_at INTEGER NOT NULL,
+    created_at INTEGER NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id)`,
+  `CREATE TABLE IF NOT EXISTS creations (
+    id TEXT PRIMARY KEY,
+    author_id TEXT NOT NULL,
+    title TEXT NOT NULL,
+    tagline TEXT NOT NULL DEFAULT '',
+    category TEXT NOT NULL DEFAULT 'Other',
+    kind TEXT NOT NULL DEFAULT 'file',
+    cover_key TEXT,
+    file_key TEXT,
+    file_name TEXT,
+    file_type TEXT,
+    file_size INTEGER NOT NULL DEFAULT 0,
+    status TEXT NOT NULL DEFAULT 'draft',
+    pledge TEXT NOT NULL DEFAULT '',
+    likes_count INTEGER NOT NULL DEFAULT 0,
+    views_count INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_creations_status ON creations(status, updated_at DESC)`,
+  `CREATE INDEX IF NOT EXISTS idx_creations_author ON creations(author_id, updated_at DESC)`,
+  `CREATE TABLE IF NOT EXISTS likes (
+    creation_id TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY (creation_id, user_id)
+  )`,
+  `CREATE TABLE IF NOT EXISTS follows (
+    follower_id TEXT NOT NULL,
+    author_id TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY (follower_id, author_id)
+  )`,
+  `CREATE TABLE IF NOT EXISTS reports (
+    id TEXT PRIMARY KEY,
+    reporter_id TEXT NOT NULL,
+    target TEXT NOT NULL,
+    reason TEXT NOT NULL,
+    details TEXT NOT NULL DEFAULT '',
+    created_at INTEGER NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS rate_limits (
+    key TEXT PRIMARY KEY,
+    count INTEGER NOT NULL DEFAULT 0,
+    window_start INTEGER NOT NULL
+  )`,
+];
+
+let schemaPromise = null;
+function ensureSchema(env) {
+  if (!schemaPromise) {
+    schemaPromise = env.DB.batch(SCHEMA.map((sql) => env.DB.prepare(sql))).catch((err) => {
+      schemaPromise = null;
+      throw err;
+    });
+  }
+  return schemaPromise;
+}
+
+const json = (data, status = 200, extraHeaders = {}) => {
+  const headers = { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'private, no-store', ...extraHeaders };
+  return new Response(JSON.stringify(data), { status, headers });
+};
+
+const bad = (message, status = 400) => json({ error: message }, status);
+
+const WORK_SELECT = `SELECT c.*, COALESCE(p.name, 'Creator') AS author_name, COALESCE(p.color, '#8E8E93') AS author_color
+  FROM creations c LEFT JOIN profiles p ON p.user_id = c.author_id`;
+
+function toWork(row) {
+  return {
+    id: row.id,
+    title: row.title,
+    tagline: row.tagline,
+    category: row.category,
+    kind: row.kind,
+    cover: row.cover_key ? `/api/file/${row.id}/cover?v=${row.updated_at}` : '',
+    hasFile: Boolean(row.file_key),
+    fileName: row.file_name || '',
+    fileType: row.file_type || '',
+    fileSize: row.file_size || 0,
+    authorId: row.author_id,
+    authorName: row.author_name,
+    authorColor: row.author_color,
+    status: row.status,
+    likes: row.likes_count,
+    views: row.views_count,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+function colorFor(sub) {
+  let h = 0;
+  for (let i = 0; i < sub.length; i++) h = (h * 31 + sub.charCodeAt(i)) >>> 0;
+  return COLORS[h % COLORS.length];
+}
+
+function cleanText(value, max) {
+  return String(value ?? '').replace(/\p{C}/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
+}
+
+function kindFrom(name, mime) {
+  const ext = (name || '').split('.').pop().toLowerCase();
+  if (ext === 'html' || ext === 'htm') return 'html';
+  if (ext === 'pdf') return 'pdf';
+  if (['png', 'jpg', 'jpeg', 'gif', 'webp', 'avif', 'svg'].includes(ext)) return 'image';
+  if (['mp3', 'wav', 'ogg', 'm4a', 'flac', 'aac'].includes(ext)) return 'audio';
+  if (['mp4', 'webm', 'mov', 'm4v'].includes(ext)) return 'video';
+  if (['txt', 'md'].includes(ext)) return 'text';
+  const type = (mime || '').toLowerCase();
+  if (type === 'text/html') return 'html';
+  if (type === 'application/pdf') return 'pdf';
+  if (type.startsWith('image/') && type !== 'image/x-icon') return 'image';
+  if (type.startsWith('audio/')) return 'audio';
+  if (type.startsWith('video/')) return 'video';
+  if (type.startsWith('text/') && type !== 'text/csv') return 'text';
+  return 'file';
+}
+
+function mimeFor(kind, storedType, name) {
+  if (storedType && storedType !== 'application/octet-stream') return storedType;
+  const ext = (name || '').split('.').pop().toLowerCase();
+  const map = {
+    html: 'text/html; charset=utf-8',
+    htm: 'text/html; charset=utf-8',
+    png: 'image/png',
+    jpg: 'image/jpeg',
+    jpeg: 'image/jpeg',
+    gif: 'image/gif',
+    webp: 'image/webp',
+    avif: 'image/avif',
+    svg: 'image/svg+xml',
+    mp3: 'audio/mpeg',
+    wav: 'audio/wav',
+    ogg: 'audio/ogg',
+    m4a: 'audio/mp4',
+    mp4: 'video/mp4',
+    webm: 'video/webm',
+    mov: 'video/quicktime',
+    pdf: 'application/pdf',
+    txt: 'text/plain; charset=utf-8',
+    md: 'text/plain; charset=utf-8',
+  };
+  if (map[ext]) return map[ext];
+  if (kind === 'html') return 'text/html; charset=utf-8';
+  if (kind === 'text') return 'text/plain; charset=utf-8';
+  return 'application/octet-stream';
+}
+
+function safeFileName(name) {
+  return cleanText(name, 120).replace(/[\\/:*?"<>|]+/g, '-') || 'file';
+}
+
+async function hashPassword(password) {
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', salt, iterations: 100000, hash: 'SHA-256' }, key, 256);
+  const toB64 = (b) => btoa(String.fromCharCode(...new Uint8Array(b)));
+  return `${toB64(salt.buffer)}:${toB64(bits)}`;
+}
+
+async function verifyPassword(password, stored) {
+  const [saltB64, hashB64] = String(stored || '').split(':');
+  if (!saltB64 || !hashB64) return false;
+  const salt = Uint8Array.from(atob(saltB64), (c) => c.charCodeAt(0));
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', salt, iterations: 100000, hash: 'SHA-256' }, key, 256);
+  const hash = btoa(String.fromCharCode(...new Uint8Array(bits)));
+  return hash === hashB64;
+}
+
+function newToken() {
+  const bytes = crypto.getRandomValues(new Uint8Array(32));
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+function clientIp(request) {
+  const cf = request.headers.get('cf-connecting-ip');
+  if (cf) return cf.trim();
+  const xf = request.headers.get('x-forwarded-for');
+  if (xf) return xf.split(',')[0].trim();
+  return 'unknown';
+}
+
+async function rateLimit(env, key, limit, windowMs) {
+  const now = Date.now();
+  const row = await env.DB.prepare(`SELECT count, window_start FROM rate_limits WHERE key = ?`).bind(key).first();
+  if (!row || now - row.window_start > windowMs) {
+    await env.DB.prepare(`INSERT OR REPLACE INTO rate_limits (key, count, window_start) VALUES (?, 1, ?)`).bind(key, now).run();
+    return true;
+  }
+  if (row.count >= limit) return false;
+  await env.DB.prepare(`UPDATE rate_limits SET count = count + 1 WHERE key = ?`).bind(key).run();
+  return true;
+}
+
+function cookieHeader(token, maxAge, secure = false) {
+  const parts = [`cf_session=${token}`, 'Path=/', 'HttpOnly', 'SameSite=Lax'];
+  if (typeof maxAge === 'number') parts.push(`Max-Age=${maxAge}`);
+  if (secure) parts.push('Secure');
+  return parts.join('; ');
+}
+
+async function getUser(request, env) {
+  const cookie = request.headers.get('cookie') || '';
+  const m = cookie.match(/cf_session=([^;]+)/);
+  if (!m) return null;
+  const token = decodeURIComponent(m[1]);
+  const row = await env.DB.prepare(
+    `SELECT p.user_id, p.email, p.name, p.bio, p.color FROM sessions s JOIN profiles p ON p.user_id = s.user_id WHERE s.token = ? AND s.expires_at > ?`,
+  )
+    .bind(token, Date.now())
+    .first();
+  if (!row) return null;
+  return { sub: row.user_id, name: row.name, email: row.email || '', picture: '' };
+}
+
+async function createSession(env, userId) {
+  const token = newToken();
+  const now = Date.now();
+  await env.DB.prepare(`INSERT INTO sessions (token, user_id, expires_at, created_at) VALUES (?, ?, ?, ?)`)
+    .bind(token, userId, now + SESSION_DAYS * 24 * 60 * 60 * 1000, now)
+    .run();
+  return token;
+}
+
+function isSameOriginRequest(request, env) {
+  const origin = env && env.APP_ORIGIN ? env.APP_ORIGIN : new URL(request.url).origin;
+  const o = request.headers.get('origin');
+  if (!o) return true;
+  try {
+    return new URL(o).origin === new URL(origin).origin;
+  } catch {
+    return false;
+  }
+}
+
+async function ensureProfile(env, user) {
+  // profiles are created at signup; this keeps a row if missing.
+  const existing = await env.DB.prepare(`SELECT user_id FROM profiles WHERE user_id = ?`).bind(user.sub).first();
+  if (!existing) {
+    await env.DB.prepare(
+      `INSERT OR IGNORE INTO profiles (user_id, email, password_hash, name, bio, color, created_at) VALUES (?, ?, ?, ?, '', ?, ?)`,
+    )
+      .bind(user.sub, user.email || '', '', user.name || 'Creator', colorFor(user.sub), Date.now())
+      .run();
+  }
+}
+
+async function readProfile(env, sub) {
+  return env.DB.prepare(
+    `SELECT p.user_id, p.name, p.bio, p.color, p.email,
+      (SELECT COUNT(*) FROM follows f WHERE f.author_id = p.user_id) AS followers,
+      (SELECT COUNT(*) FROM follows f WHERE f.follower_id = p.user_id) AS following_count
+     FROM profiles p WHERE p.user_id = ?`,
+  )
+    .bind(sub)
+    .first();
+}
+
+function toProfile(row) {
+  if (!row) return null;
+  return {
+    id: row.user_id,
+    name: row.name,
+    bio: row.bio || '',
+    color: row.color,
+    followers: row.followers || 0,
+    following: row.following_count || 0,
+  };
+}
+
+async function putObject(env, key, file) {
+  const bytes = await file.arrayBuffer();
+  const type = file.type || 'application/octet-stream';
+  await env.FILES.put(key, bytes, { httpMetadata: { contentType: type } });
+  return bytes.byteLength;
+}
+
+async function handleUpload(request, env, user, existing) {
+  await ensureProfile(env, user);
+
+  let form;
+  try {
+    form = await request.formData();
+  } catch {
+    return bad('Could not read the upload. Try again.');
+  }
+
+  const status = form.get('status') === 'published' ? 'published' : 'draft';
+  const pledge = form.get('pledge') === '1' ? '1' : '';
+  const title = cleanText(form.get('title'), 80);
+  const tagline = cleanText(form.get('tagline'), 200);
+  let category = String(form.get('category') || 'Other');
+  if (!CATEGORIES.includes(category)) category = 'Other';
+
+  if (title.length < 2) return bad('Add a title (2 to 80 characters).');
+  if (status === 'published' && !pledge) return bad('Please confirm the work is human-made before you publish.');
+
+  const coverFile = form.get('cover');
+  const contentFile = form.get('file');
+  const hasCover = coverFile && typeof coverFile !== 'string' && coverFile.size > 0;
+  const hasFile = contentFile && typeof contentFile !== 'string' && contentFile.size > 0;
+
+  if (hasCover && coverFile.size > MAX_COVER) return bad('The cover image is larger than 8 MB.');
+  if (hasCover && !/^image\/(png|jpeg|webp|gif|avif)$/.test(coverFile.type)) {
+    return bad('The cover must be a PNG, JPG, WebP, GIF or AVIF image.');
+  }
+  if (hasFile && contentFile.size > MAX_FILE) return bad('The file is larger than 40 MB.');
+  if (status === 'published' && !hasFile && !(existing && existing.file_key)) {
+    return bad('Add a file to publish.');
+  }
+
+  const now = Date.now();
+  const id = existing ? existing.id : `w${crypto.randomUUID().replace(/-/g, '').slice(0, 12)}`;
+
+  let coverKey = existing ? existing.cover_key : null;
+  let fileKey = existing ? existing.file_key : null;
+  let fileName = existing ? existing.file_name : null;
+  let fileType = existing ? existing.file_type : null;
+  let fileSize = existing ? existing.file_size : 0;
+  let kind = existing ? existing.kind : 'file';
+
+  if (hasFile) {
+    const cleanName = safeFileName(contentFile.name);
+    kind = kindFrom(cleanName, contentFile.type);
+    const type = mimeFor(kind, contentFile.type, cleanName);
+    const oldKey = fileKey;
+    fileKey = `files/${id}`;
+    fileSize = await putObject(env, fileKey, new Blob([await contentFile.arrayBuffer()], { type }));
+    fileName = cleanName;
+    fileType = type;
+    if (oldKey && oldKey !== fileKey) await env.FILES.delete(oldKey).catch(() => {});
+  }
+
+  if (hasCover) {
+    const oldKey = coverKey;
+    coverKey = `covers/${id}`;
+    await env.FILES.put(coverKey, await coverFile.arrayBuffer(), {
+      httpMetadata: { contentType: coverFile.type },
+    });
+    if (oldKey && oldKey !== coverKey) await env.FILES.delete(oldKey).catch(() => {});
+  }
+
+  if (!coverKey && fileKey && kind === 'image') {
+    const obj = await env.FILES.get(fileKey);
+    if (obj) {
+      coverKey = `covers/${id}`;
+      await env.FILES.put(coverKey, await obj.arrayBuffer(), {
+        httpMetadata: { contentType: fileType || 'image/jpeg' },
+      });
+    }
+  }
+
+  if (existing) {
+    await env.DB.prepare(
+      `UPDATE creations SET title = ?, tagline = ?, category = ?, kind = ?, cover_key = ?, file_key = ?, file_name = ?, file_type = ?, file_size = ?, status = ?, pledge = ?, updated_at = ? WHERE id = ? AND author_id = ?`,
+    )
+      .bind(title, tagline, category, kind, coverKey, fileKey, fileName, fileType, fileSize, status, pledge || existing.pledge || '', now, id, user.sub)
+      .run();
+  } else {
+    await env.DB.prepare(
+      `INSERT INTO creations (id, author_id, title, tagline, category, kind, cover_key, file_key, file_name, file_type, file_size, status, pledge, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    )
+      .bind(id, user.sub, title, tagline, category, kind, coverKey, fileKey, fileName, fileType, fileSize, status, pledge, now, now)
+      .run();
+  }
+
+  const row = await env.DB.prepare(`${WORK_SELECT} WHERE c.id = ?`).bind(id).first();
+  return json({ work: toWork(row) });
+}
+
+async function serveFile(request, env, user, id, which) {
+  const row = await env.DB.prepare(`SELECT id, author_id, status, kind, cover_key, file_key, file_name, file_type, updated_at FROM creations WHERE id = ?`).bind(id).first();
+  if (!row) return bad('Not found', 404);
+  if (row.status !== 'published') {
+    if (!user || user.sub !== row.author_id) return bad('Not found', 404);
+  }
+  const key = which === 'cover' ? row.cover_key : row.file_key;
+  if (!key) return bad('Not found', 404);
+  const obj = await env.FILES.get(key);
+  if (!obj) return bad('Not found', 404);
+
+  const headers = new Headers();
+  headers.set('cache-control', row.status === 'published' ? 'public, max-age=3600' : 'private, no-store');
+  headers.set('x-content-type-options', 'nosniff');
+  headers.set('accept-ranges', 'none');
+
+  if (which === 'cover') {
+    headers.set('content-type', obj.httpMetadata?.contentType || 'image/jpeg');
+  } else {
+    const type = mimeFor(row.kind, row.file_type, row.file_name);
+    headers.set('content-type', type);
+    const name = safeFileName(row.file_name || 'file');
+    if (row.kind === 'html' || row.kind === 'image' || row.kind === 'audio' || row.kind === 'video' || row.kind === 'pdf' || row.kind === 'text') {
+      headers.set('content-disposition', `inline; filename*=UTF-8''${encodeURIComponent(name)}`);
+    } else {
+      headers.set('content-disposition', `attachment; filename*=UTF-8''${encodeURIComponent(name)}`);
+    }
+    if (row.kind === 'html' || /svg/.test(type)) {
+      headers.set('content-security-policy', 'sandbox allow-scripts allow-forms allow-modals allow-popups allow-downloads');
+    }
+  }
+  return new Response(obj.body, { status: 200, headers });
+}
+
+async function handleApi(request, env, url) {
+  await ensureSchema(env);
+  const method = request.method.toUpperCase();
+  const path = url.pathname;
+  const mutating = method !== 'GET' && method !== 'HEAD';
+  if (mutating && !isSameOriginRequest(request, env)) {
+    return bad('This request must come from the site.', 403);
+  }
+
+  const user = await getUser(request, env);
+
+  // ---- auth ----
+  if (method === 'GET' && path === '/api/auth/session') {
+    if (!user) return json({ user: null });
+    return json({ user });
+  }
+
+  if (method === 'POST' && path === '/api/auth/signup') {
+    if (!(await rateLimit(env, `signup:${clientIp(request)}`, 5, 60 * 60 * 1000))) return bad('Too many attempts. Try again later.', 429);
+    let body = {};
+    try { body = await request.json(); } catch { return bad('Bad request'); }
+    const email = cleanText(body.email, 120).toLowerCase();
+    const password = String(body.password || '');
+    const name = cleanText(body.name, 32) || email.split('@')[0] || 'Creator';
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return bad('Enter a valid email.');
+    if (password.length < 8) return bad('Password must be at least 8 characters.');
+    if (name.length < 2) return bad('Name must be at least 2 characters.');
+    const existing = await env.DB.prepare(`SELECT user_id FROM profiles WHERE email = ?`).bind(email).first();
+    if (existing) return bad('An account with this email already exists.', 409);
+    const userId = `u${crypto.randomUUID().replace(/-/g, '').slice(0, 12)}`;
+    const hash = await hashPassword(password);
+    const now = Date.now();
+    await env.DB.prepare(
+      `INSERT INTO profiles (user_id, email, password_hash, name, bio, color, created_at) VALUES (?, ?, ?, ?, '', ?, ?)`,
+    )
+      .bind(userId, email, hash, name, colorFor(userId), now)
+      .run();
+    const token = await createSession(env, userId);
+    const secure = new URL(env.APP_ORIGIN || request.url).protocol === 'https:';
+    return json({ user: { sub: userId, name, email, picture: '' } }, 200, { 'set-cookie': cookieHeader(token, SESSION_DAYS * 24 * 60 * 60, secure) });
+  }
+
+  if (method === 'POST' && path === '/api/auth/signin') {
+    if (!(await rateLimit(env, `signin:${clientIp(request)}`, 10, 15 * 60 * 1000))) return bad('Too many attempts. Try again later.', 429);
+    let body = {};
+    try { body = await request.json(); } catch { return bad('Bad request'); }
+    const email = cleanText(body.email, 120).toLowerCase();
+    const password = String(body.password || '');
+    const row = await env.DB.prepare(`SELECT user_id, email, name, password_hash FROM profiles WHERE email = ?`).bind(email).first();
+    if (!row) return bad('Invalid email or password.', 401);
+    const ok = await verifyPassword(password, row.password_hash);
+    if (!ok) return bad('Invalid email or password.', 401);
+    const token = await createSession(env, row.user_id);
+    const secure = new URL(env.APP_ORIGIN || request.url).protocol === 'https:';
+    return json({ user: { sub: row.user_id, name: row.name, email: row.email, picture: '' } }, 200, { 'set-cookie': cookieHeader(token, SESSION_DAYS * 24 * 60 * 60, secure) });
+  }
+
+  if (method === 'POST' && path === '/api/auth/signout') {
+    const cookie = request.headers.get('cookie') || '';
+    const m = cookie.match(/cf_session=([^;]+)/);
+    if (m) {
+      await env.DB.prepare(`DELETE FROM sessions WHERE token = ?`).bind(decodeURIComponent(m[1])).run();
+    }
+    const secure = new URL(env.APP_ORIGIN || request.url).protocol === 'https:';
+    return json({ ok: true }, 200, { 'set-cookie': cookieHeader('', 0, secure) });
+  }
+
+  if (method === 'POST' && path === '/api/auth/password') {
+    if (!user) return bad('Sign in required', 401);
+    if (!(await rateLimit(env, `password:${user.sub}`, 5, 15 * 60 * 1000))) return bad('Too many attempts. Try again later.', 429);
+    let body = {};
+    try { body = await request.json(); } catch { return bad('Bad request'); }
+    const current = String(body.current || '');
+    const next = String(body.next || '');
+    if (next.length < 8) return bad('New password must be at least 8 characters.');
+    const row = await env.DB.prepare(`SELECT password_hash FROM profiles WHERE user_id = ?`).bind(user.sub).first();
+    if (!row || !(await verifyPassword(current, row.password_hash))) return bad('Current password is incorrect.', 401);
+    const hash = await hashPassword(next);
+    await env.DB.prepare(`UPDATE profiles SET password_hash = ? WHERE user_id = ?`).bind(hash, user.sub).run();
+    const cookie = request.headers.get('cookie') || '';
+    const m = cookie.match(/cf_session=([^;]+)/);
+    const currentToken = m ? decodeURIComponent(m[1]) : null;
+    if (currentToken) {
+      await env.DB.prepare(`DELETE FROM sessions WHERE user_id = ? AND token != ?`).bind(user.sub, currentToken).run();
+    } else {
+      await env.DB.prepare(`DELETE FROM sessions WHERE user_id = ?`).bind(user.sub).run();
+    }
+    return json({ ok: true });
+  }
+
+  // ---- public reads ----
+  if (method === 'GET' && path === '/api/works') {
+    const rows = await env.DB.prepare(`${WORK_SELECT} WHERE c.status = 'published' ORDER BY c.updated_at DESC LIMIT 500`).all();
+    return json({ works: (rows.results || []).map(toWork) });
+  }
+
+  let m = path.match(/^\/api\/works\/([a-z0-9_]+)$/);
+  if (method === 'GET' && m) {
+    const row = await env.DB.prepare(`${WORK_SELECT} WHERE c.id = ? AND c.status = 'published'`).bind(m[1]).first();
+    if (!row) return bad('Not found', 404);
+    return json({ work: toWork(row) });
+  }
+
+  m = path.match(/^\/api\/creators\/([^/]+)$/);
+  if (method === 'GET' && m) {
+    const profile = await readProfile(env, m[1]);
+    if (!profile) return bad('Not found', 404);
+    const rows = await env.DB.prepare(`${WORK_SELECT} WHERE c.author_id = ? AND c.status = 'published' ORDER BY c.updated_at DESC LIMIT 100`).bind(m[1]).all();
+    return json({ profile: toProfile(profile), works: (rows.results || []).map(toWork) });
+  }
+
+  m = path.match(/^\/api\/file\/([a-z0-9_]+)\/(cover|content)$/);
+  if (method === 'GET' && m) {
+    return serveFile(request, env, user, m[1], m[2]);
+  }
+
+  m = path.match(/^\/api\/works\/([a-z0-9_]+)\/view$/);
+  if (method === 'POST' && m) {
+    await env.DB.prepare(`UPDATE creations SET views_count = views_count + 1 WHERE id = ? AND status = 'published'`).bind(m[1]).run();
+    return json({ ok: true });
+  }
+
+  // ---- signed-in user ----
+  if (path === '/api/me') {
+    if (!user) return bad('Sign in required', 401);
+    await ensureProfile(env, user);
+    const [profileRow, mine, likes, follows] = await env.DB.batch([
+      env.DB.prepare(
+        `SELECT p.user_id, p.name, p.bio, p.color,
+          (SELECT COUNT(*) FROM follows f WHERE f.author_id = p.user_id) AS followers,
+          (SELECT COUNT(*) FROM follows f WHERE f.follower_id = p.user_id) AS following_count
+         FROM profiles p WHERE p.user_id = ?`,
+      ).bind(user.sub),
+      env.DB.prepare(`${WORK_SELECT} WHERE c.author_id = ? ORDER BY c.updated_at DESC`).bind(user.sub),
+      env.DB.prepare(`SELECT creation_id FROM likes WHERE user_id = ?`).bind(user.sub),
+      env.DB.prepare(`SELECT author_id FROM follows WHERE follower_id = ?`).bind(user.sub),
+    ]);
+    return json({
+      user: { sub: user.sub, name: user.name || '', email: user.email || '', picture: user.picture || '' },
+      profile: toProfile(profileRow.results?.[0]),
+      works: (mine.results || []).map(toWork),
+      liked: (likes.results || []).map((r) => r.creation_id),
+      following: (follows.results || []).map((r) => r.author_id),
+    });
+  }
+
+  if (!user) return bad('Sign in required', 401);
+
+  if (method === 'POST' && path === '/api/profile') {
+    await ensureProfile(env, user);
+    let body = {};
+    try { body = await request.json(); } catch { return bad('Bad request'); }
+    const name = cleanText(body.name, 32);
+    const bio = cleanText(body.bio, 160);
+    if (name.length < 2) return bad('Your name needs at least 2 characters.');
+    await env.DB.prepare(`UPDATE profiles SET name = ?, bio = ? WHERE user_id = ?`).bind(name, bio, user.sub).run();
+    return json({ profile: toProfile(await readProfile(env, user.sub)) });
+  }
+
+  if (method === 'POST' && path === '/api/works') {
+    return handleUpload(request, env, user, null);
+  }
+
+  m = path.match(/^\/api\/works\/([a-z0-9_]+)$/);
+  if (m && method === 'POST') {
+    const existing = await env.DB.prepare(`SELECT * FROM creations WHERE id = ?`).bind(m[1]).first();
+    if (!existing) return bad('Not found', 404);
+    if (existing.author_id !== user.sub) return bad('You can only change your own work.', 403);
+    return handleUpload(request, env, user, existing);
+  }
+  if (m && method === 'DELETE') {
+    const existing = await env.DB.prepare(`SELECT * FROM creations WHERE id = ?`).bind(m[1]).first();
+    if (!existing) return bad('Not found', 404);
+    if (existing.author_id !== user.sub) return bad('You can only delete your own work.', 403);
+    if (existing.cover_key) await env.FILES.delete(existing.cover_key).catch(() => {});
+    if (existing.file_key && existing.file_key !== existing.cover_key) await env.FILES.delete(existing.file_key).catch(() => {});
+    await env.DB.batch([
+      env.DB.prepare(`DELETE FROM likes WHERE creation_id = ?`).bind(existing.id),
+      env.DB.prepare(`DELETE FROM creations WHERE id = ? AND author_id = ?`).bind(existing.id, user.sub),
+    ]);
+    return json({ ok: true });
+  }
+
+  m = path.match(/^\/api\/works\/([a-z0-9_]+)\/like$/);
+  if (method === 'POST' && m) {
+    const row = await env.DB.prepare(`SELECT id, status FROM creations WHERE id = ?`).bind(m[1]).first();
+    if (!row || row.status !== 'published') return bad('Not found', 404);
+    const already = await env.DB.prepare(`SELECT 1 FROM likes WHERE creation_id = ? AND user_id = ?`).bind(m[1], user.sub).first();
+    if (already) {
+      await env.DB.prepare(`DELETE FROM likes WHERE creation_id = ? AND user_id = ?`).bind(m[1], user.sub).run();
+    } else {
+      await env.DB.prepare(`INSERT OR IGNORE INTO likes (creation_id, user_id, created_at) VALUES (?, ?, ?)`).bind(m[1], user.sub, Date.now()).run();
+    }
+    const count = await env.DB.prepare(`SELECT COUNT(*) AS n FROM likes WHERE creation_id = ?`).bind(m[1]).first();
+    const likes = count?.n || 0;
+    await env.DB.prepare(`UPDATE creations SET likes_count = ? WHERE id = ?`).bind(likes, m[1]).run();
+    return json({ liked: !already, likes });
+  }
+
+  m = path.match(/^\/api\/creators\/([^/]+)\/follow$/);
+  if (method === 'POST' && m) {
+    const authorId = m[1];
+    if (authorId === user.sub) return bad('You cannot follow yourself.');
+    const target = await env.DB.prepare(`SELECT user_id FROM profiles WHERE user_id = ?`).bind(authorId).first();
+    if (!target) return bad('Not found', 404);
+    const already = await env.DB.prepare(`SELECT 1 FROM follows WHERE follower_id = ? AND author_id = ?`).bind(user.sub, authorId).first();
+    if (already) {
+      await env.DB.prepare(`DELETE FROM follows WHERE follower_id = ? AND author_id = ?`).bind(user.sub, authorId).run();
+    } else {
+      await env.DB.prepare(`INSERT OR IGNORE INTO follows (follower_id, author_id, created_at) VALUES (?, ?, ?)`).bind(user.sub, authorId, Date.now()).run();
+    }
+    const count = await env.DB.prepare(`SELECT COUNT(*) AS n FROM follows WHERE author_id = ?`).bind(authorId).first();
+    return json({ following: !already, followers: count?.n || 0 });
+  }
+
+  if (method === 'POST' && path === '/api/reports') {
+    let body = {};
+    try { body = await request.json(); } catch { return bad('Bad request'); }
+    const target = cleanText(body.target, 80);
+    const reason = cleanText(body.reason, 80);
+    const details = cleanText(body.details, 500);
+    if (!target || !reason) return bad('Pick a reason first.');
+    const id = `r${crypto.randomUUID().replace(/-/g, '').slice(0, 12)}`;
+    await env.DB.prepare(`INSERT INTO reports (id, reporter_id, target, reason, details, created_at) VALUES (?, ?, ?, ?, ?, ?)`).bind(id, user.sub, target, reason, details, Date.now()).run();
+    return json({ ok: true });
+  }
+
+  return bad('Not found', 404);
+}
+
+export { handleApi };
+
+export default {
+  fetch(request, env) {
+    return (async () => {
+      await ensureSchema(env);
+      const url = new URL(request.url);
+      if (url.pathname.startsWith('/api/')) {
+        try {
+          return await handleApi(request, env, url);
+        } catch (err) {
+          console.error('api error', err && err.message);
+          return bad('Something went wrong. Please try again.', 500);
+        }
+      }
+      if (env.ASSETS && typeof env.ASSETS.fetch === 'function') {
+        return env.ASSETS.fetch(request);
+      }
+      return new Response('Not found', { status: 404 });
+    })();
+  },
+};
